@@ -1,112 +1,112 @@
 # Ikariam Tracker
 
-## Objetivo
+## Objective
 
-Cria uma ferramenta privada para acompanhar as minhas contas de Ikariam no Chrome e no Firefox. Quero saber quando acedi a cada conta, como evoluiu a pontuação e quando foi feita a última sincronização. Os registos devem sobreviver à mudança de navegador ou computador.
+Build a private tool for tracking my Ikariam accounts in Chrome and Firefox. I need to know when I accessed each account, how its score evolved and when its most recent synchronization was made. Records must survive browser or computer changes.
 
-Usa português europeu na interface, na documentação e nas respostas. Usa inglês nos identificadores do código. Apresenta datas e números em pt-PT e usa Europe/Lisbon por predefinição. Guarda os instantes em UTC.
+Use European Portuguese in the interface and English in this repository's Markdown documentation and agent responses. Use English identifiers in code. Display dates and numbers in pt-PT format and use Europe/Lisbon by default. Store instants in UTC.
 
-## Primeira entrega
+## First release
 
-Começa por inspecionar o repositório, as instruções locais e os comandos existentes. Preserva as alterações do utilizador. Se o projeto estiver vazio, cria a estrutura mínima abaixo. Quando te for pedido para iniciar o projeto, implementa um percurso completo e testável em ambiente local.
+Start by inspecting the repository, local instructions and existing commands. Preserve user changes. If the repository is empty, create the minimal structure below. When asked to start the project, implement a complete and testable workflow in the local environment.
 
-1. Cria o esquema D1 e os tipos partilhados. Prepara duas contas fictícias com o mesmo nome em servidores diferentes.
-2. Implementa a API privada para registar observações e consultar o histórico.
-3. Cria uma extensão de recolha passiva das contas configuradas. Não disponibilizes registo ou edição manual de observações no popup nem através das mensagens internas. Os testes podem usar observações fictícias na API.
-4. Apresenta no painel a última observação, o último início de sessão confirmado, a pontuação mais recente e a evolução por conta.
-5. Demonstra o percurso desde a extensão até ao painel com D1 local. Documenta a instalação e os testes no README.md.
+1. Create the D1 schema and shared types. Prepare two fictional accounts with the same name on different servers.
+2. Implement the private API for recording observations and querying history.
+3. Create a passive collection extension for the configured accounts. Do not provide manual observation creation or editing in the popup or through internal messages. Tests may use fictional observations through the API.
+4. Show in the dashboard the latest observation, most recent confirmed login, latest score and evolution for each account.
+5. Demonstrate the workflow from the extension to the dashboard using local D1. Document installation and tests in README.md.
 
-A primeira versão deve funcionar sem abrir o jogo. Usa páginas fictícias para testar a leitura passiva. Adia cidades, tropas, recursos, alertas e previsões até o histórico estar fiável.
+The first version must work without opening the game. Use fictional pages to test passive reading. Defer cities, troops, resources, alerts and forecasts until the history is reliable.
 
-## Recolha e limites
+## Collection and limits
 
-- A recolha automática passiva é um objetivo do projeto. Consulta as regras aplicáveis e regista em docs/ a data, as fontes consultadas e os limites técnicos. Não é necessário contactar o suporte nem obter uma autorização prévia por escrito. Testa os seletores em dados fictícios ou excertos sanitizados antes de os usar na conta real.
-- Limita a leitura aos dados das minhas próprias contas já apresentados na página. Ativa-a por opção do utilizador e apenas nos domínios necessários. Permite suspendê-la.
-- Nunca automatizes autenticações, cliques, navegação, atualizações de página ou ações de jogo. Não faças pedidos adicionais aos servidores do Ikariam.
-- Não recolhas palavras-passe, cookies, tokens do jogo, mensagens privadas, HTML integral ou URLs com parâmetros de sessão. Envia apenas campos expressamente definidos no contrato.
-- Se o contexto da conta for ambíguo, interrompe a recolha e apresenta uma indicação clara. Não inventes seletores nem associes dados à última conta usada por omissão.
+- Passive automatic collection is a project goal. Consult the applicable rules and record in docs/ the date, consulted sources and technical limits. It is not necessary to contact support or obtain prior written authorization. Test selectors with fictional data or sanitized excerpts before using them with a real account.
+- Limit reading to data from my own accounts that are already presented on the page. Enable it through a user option and only for the necessary domains. Allow it to be suspended.
+- Never automate authentication, clicks, navigation, page refreshes or game actions. Do not make additional requests to the Ikariam servers.
+- Never collect passwords, cookies, game tokens, private messages, complete HTML or URLs with session parameters. Send only fields explicitly defined by the contract.
+- If account context is ambiguous, stop collection and show a clear indication. Do not invent selectors or associate data with the last account used by default.
 
-## Estrutura e ferramentas
+## Structure and tools
 
-Num repositório novo, usa npm workspaces e TypeScript em modo estrito. Mantém o ficheiro de bloqueio de dependências no repositório. Adapta estas escolhas se o projeto já tiver convenções equivalentes.
+For a new repository, use npm workspaces and TypeScript in strict mode. Keep the dependency lockfile in the repository. Adapt these choices when the project already follows equivalent conventions.
 
-| Diretório | Responsabilidade |
+| Directory | Responsibility |
 | --- | --- |
-| apps/extension | WebExtensions, Manifest V3, leitura passiva, fila local e comunicação com a API |
-| apps/api | Cloudflare Worker com Hono, autenticação, validação e acesso à D1 pelo binding DB |
-| apps/api/migrations | Migrações SQL numeradas e versionadas |
-| apps/dashboard | React e Vite, lista de contas e histórico |
-| packages/shared | Contratos, validação em tempo de execução e formatação partilhada |
-| tests/fixtures | Dados e páginas fictícias sem informação pessoal |
+| apps/extension | WebExtensions, Manifest V3, passive reading, local queue and API communication |
+| apps/api | Hono Cloudflare Worker, authentication, validation and D1 access through the DB binding |
+| apps/api/migrations | Numbered and versioned SQL migrations |
+| apps/dashboard | React and Vite, account list and history |
+| packages/shared | Contracts, runtime validation and shared formatting |
+| tests/fixtures | Fictional data and pages without personal information |
 
-Gera pacotes distintos para Chrome e Firefox a partir do mesmo código. Isola as diferenças de manifesto e de execução em segundo plano. Mantém o Cloudflare Worker separado do código de segundo plano da extensão. A extensão e o painel comunicam exclusivamente com a API.
+Generate separate Chrome and Firefox packages from the same code. Isolate manifest and background-runtime differences. Keep the Cloudflare Worker separate from the extension background code. The extension and dashboard communicate exclusively with the API.
 
-## Modelo de dados
+## Data model
 
-- accounts contém id, community, server_id, player_id e display_name. Usa uma restrição de unicidade sobre community, server_id e player_id. Guarda os identificadores externos como texto. Uma mudança de nome mantém o histórico.
-- observations contém event_id, account_id, kind, source, observed_at e received_at. Usa event_id como identificador único gerado uma vez na origem. O servidor atribui received_at. Distingue a origem manual da leitura passiva.
-- scores contém uma linha por observação com pontuação, ligada por event_id. Inclui total, generals, scientists e rank. Admite valores em falta. Zero é um valor válido para pontos. A posição começa em 1.
-- Usa chaves estrangeiras e um índice por conta e data de observação. Guarda a observação e os respetivos pontos numa operação atómica. Usa consultas parametrizadas e pagina o histórico.
+- `accounts` contains `id`, `community`, `server_id`, `player_id` and `display_name`. Use a uniqueness constraint over `community`, `server_id` and `player_id`. Store external identifiers as text. A name change preserves history.
+- `observations` contains `event_id`, `account_id`, `kind`, `source`, `observed_at` and `received_at`. Use `event_id` as a unique identifier generated once at the source. The server assigns `received_at`. Distinguish the manual origin from passive reading.
+- `scores` contains one row per observation, linked by `event_id`. It includes `total`, `generals`, `scientists` and `rank`. Missing values are allowed. Zero is valid for points. Rank starts at 1.
+- Use foreign keys and an index by account and observation date. Store the observation and its scores in one atomic operation. Use parameterized queries and paginate history.
 
-### O que conta como acesso
+### What counts as access
 
-- Usa login_confirmed apenas quando o utilizador confirmar que iniciou sessão ou existir evidência explícita e autorizada desse acontecimento. Uma página já autenticada gera apenas account_seen. Um registo histórico de pontos pode ser score_only.
-- Calcula o último acesso a partir de login_confirmed e account_seen. Calcula o último início de sessão apenas a partir de login_confirmed. Se não existir, mostra «Desconhecido». Nunca deduzas a hora de saída do fecho de um separador.
-- Ordena por observed_at. Um envio atrasado não pode fazer recuar o último acesso. Mostra separadamente a hora da última sincronização bem-sucedida.
-- Para cada métrica, apresenta o valor conhecido mais recente e a respetiva data. Para a evolução em 24 horas, compara a última medição com a mais recente disponível até 24 horas antes dessa medição. Mostra as duas datas e indica «Sem dados suficientes» se faltar uma referência.
+- Use `login_confirmed` only when the user confirms that they logged in or explicit, authorized evidence exists for that event. An already-authenticated page generates only `account_seen`. A historical score entry may be `score_only`.
+- Calculate latest access from `login_confirmed` and `account_seen`. Calculate latest login only from `login_confirmed`. If none exists, show “Unknown”. Never infer logout time from closing a tab.
+- Sort by `observed_at`. A delayed submission must not move the latest access backward. Show the latest successful synchronization time separately.
+- For each metric, show the latest known value and its date. For 24-hour evolution, compare the latest measurement with the latest one available no more than 24 hours before that measurement. Show both dates and indicate “Insufficient data” if a reference is missing.
 
-## API e sincronização
+## API and synchronization
 
-Usa o prefixo /api/v1. Documenta pedidos, respostas e erros no README.md.
+Use the `/api/v1` prefix. Document requests, responses and errors in README.md.
 
-| Método e rota | Comportamento |
+| Method and route | Behavior |
 | --- | --- |
-| POST /observations | Validar a identidade da conta, o evento e os pontos opcionais. Criar ou atualizar a conta e guardar o registo |
-| GET /accounts | Listar contas com resumo e datas relevantes |
-| GET /accounts/:id/history | Devolver observações e pontuações com filtros de período e paginação por cursor |
+| POST `/observations` | Validate account identity, event and optional scores. Create or update the account and save the record |
+| GET `/accounts` | List accounts with summaries and relevant dates |
+| GET `/accounts/:id/history` | Return observations and scores with period filters and cursor pagination |
 
-- Valida tipos, limites, datas e campos permitidos no Worker. Rejeita valores ambíguos. Exemplifica no README.md como introduzir 1 234 567 pontos.
-- Aceita reenvios idênticos do mesmo event_id sem duplicar dados. Responde com 201 na criação, 200 na repetição e 409 se o mesmo identificador surgir com conteúdo diferente.
-- Guarda eventos pendentes em armazenamento local persistente da extensão antes do envio. Conserva o identificador original. Repete falhas temporárias com intervalos crescentes e respeita Retry-After. Em caso de erro de autenticação ou validação, mostra o problema e permite corrigir a credencial ou consultar os diagnósticos sem editar a observação manualmente.
-- Apresenta os estados «Pendente», «Sincronizado» e «Erro». Evita registos redundantes provocados por várias alterações na mesma página.
+- Validate types, limits, dates and allowed fields in the Worker. Reject ambiguous values. Document in README.md how to submit 1,234,567 points.
+- Accept identical retries with the same `event_id` without duplicating data. Return 201 for creation, 200 for a repeat and 409 if the same identifier has different content.
+- Store pending events in persistent local extension storage before submission. Preserve the original identifier. Retry temporary failures with increasing intervals and respect `Retry-After`. For authentication or validation errors, show the problem and allow the credential to be corrected or diagnostics to be reviewed without manually editing the observation.
+- Show the states “Pending”, “Synced” and “Error”. Avoid redundant records caused by repeated changes on the same page.
 
-## Privacidade e ambientes
+## Privacy and environments
 
-- Protege todas as rotas de dados. Para o primeiro teste local, usa uma credencial de desenvolvimento configurada fora do código e introduzida pelo utilizador. Antes de publicar, implementa autenticação privada com credenciais revogáveis por dispositivo e acesso autenticado ao painel.
-- Não incluas segredos nos pacotes, no Git, em URLs ou em registos de diagnóstico. Fornece exemplos de configuração com valores fictícios. Exclui credenciais locais, estado do Wrangler e exportações reais do Git.
-- Restringe permissões e origens ao necessário. Não peças acesso a todos os sites. Valida as mensagens internas da extensão e fixa os destinos permitidos da API. Aplica HTTPS fora do ambiente local.
-- Usa Wrangler e D1 locais nos testes. Mantém os ambientes separados. Não publiques, apliques migrações remotas ou elimines dados reais sem autorização explícita.
+- Protect all data routes. For the first local test, use a development credential configured outside source code and entered by the user. Before publication, implement private authentication with revocable device credentials and authenticated dashboard access.
+- Never include secrets in packages, Git, URLs or diagnostic logs. Provide configuration examples with fictional values. Exclude local credentials, Wrangler state and real exports from Git.
+- Restrict permissions and origins to what is necessary. Do not request access to every site. Validate extension internal messages and pin allowed API destinations. Use HTTPS outside the local environment.
+- Use Wrangler and local D1 for tests. Keep environments separate. Do not publish, apply remote migrations or delete real data without explicit authorization.
 
-## Critérios de aceitação
+## Acceptance criteria
 
-Cria comandos na raiz para instalação reproduzível, migrações locais, dados de demonstração, desenvolvimento, lint, verificação de tipos, testes e compilação. Documenta os comandos efetivos e os diretórios dos pacotes a carregar em cada navegador.
+Create root commands for reproducible installation, local migrations, demonstration data, development, linting, type checking, tests and builds. Document effective commands and the package directories to load in each browser.
 
-Testa pelo menos os seguintes casos.
+Test at least these cases.
 
-1. Duas contas homónimas em mundos diferentes mantêm históricos independentes. Mudar o nome de uma conta preserva os registos.
-2. Uma observação às 10h e uma atualização às 10h05 não produzem dois inícios de sessão. Sem confirmação, o último início de sessão continua desconhecido.
-3. Duas medições de 1 000 e 1 250 pontos, separadas por 24 horas, mostram +250. Um campo ausente não apaga o valor anterior.
-4. Uma falha de rede seguida de reinício e reenvio guarda uma única observação. Uma observação antiga recebida mais tarde mantém a cronologia correta.
-5. Pedidos sem autenticação ou com dados inválidos não alteram a D1. A repetição de um identificador com dados diferentes gera conflito.
-6. Os dois pacotes são compilados. Verifica a configuração, a sincronização e a consulta do histórico em Chrome e Firefox quando disponíveis.
+1. Two same-named accounts in different worlds keep independent histories. Renaming an account preserves its records.
+2. An observation at 10:00 and an update at 10:05 must not produce two login confirmations. Without confirmation, latest login remains unknown.
+3. Two measurements of 1,000 and 1,250 points, separated by 24 hours, show +250. A missing field must not erase the previous value.
+4. A network failure followed by restart and retry saves a single observation. An older observation received later preserves chronological order.
+5. Requests without authentication or with invalid data must not change D1. Retrying an identifier with different data must produce a conflict.
+6. Both packages are built. Verify configuration, synchronization and history queries in Chrome and Firefox when available.
 
-Antes de concluir cada tarefa, executa as verificações relevantes. Indica o que alteraste, os testes executados, as limitações encontradas e como reproduzir o resultado. Distingue a compilação dos testes efetivamente realizados em cada navegador.
+Before finishing each task, run the relevant checks. State what changed, tests executed, limitations found and how to reproduce the result. Distinguish build results from tests actually performed in each browser.
 
-## Referências oficiais
+## Official references
 
-- [Regras do Ikariam](https://forum.ikariam.gameforge.com/forum/thread/284-regras-do-jogo/) e [esclarecimento sobre scripts e extensões](https://forum.ikariam.gameforge.com/forum/thread/20581-sobre-utiliza%C3%A7%C3%A3o-de-scripts-e-addons/)
-- [Cloudflare Workers](https://developers.cloudflare.com/workers/) e [integração com a D1](https://developers.cloudflare.com/d1/get-started/)
-- [Permissões no Chrome](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions) e [execução em segundo plano no Firefox](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Background_scripts)
+- [Ikariam rules](https://forum.ikariam.gameforge.com/forum/thread/284-regras-do-jogo/) and [scripts and add-ons clarification](https://forum.ikariam.gameforge.com/forum/thread/20581-sobre-utiliza%C3%A7%C3%A3o-de-scripts-e-addons/)
+- [Cloudflare Workers](https://developers.cloudflare.com/workers/) and [D1 integration](https://developers.cloudflare.com/d1/get-started/)
+- [Chrome permissions](https://developer.chrome.com/docs/extensions/develop/concepts/declare-permissions) and [Firefox background execution](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Background_scripts)
 
-## Continuidade entre sessões
+## Continuity between sessions
 
-Ler docs/estado.md e docs/cloudflare.md antes de retomar. Manter a identidade visual comum a MaravilhaBasket e Denarius; atualizar docs/estado.md após alterações relevantes. Usar Docker para os ambientes, nunca incluir secrets/ ou os respetivos valores no Git, pacotes ou respostas. O utilizador configura os recursos Cloudflare; confirmar explicitamente antes de qualquer publicação ou migração remota.
+Read docs/estado.md and docs/cloudflare.md before resuming. Maintain the visual identity shared with MaravilhaBasket and Denarius, and update docs/estado.md after relevant changes. Use Docker for environments and never include secrets/ or their values in Git, packages or responses. The user configures Cloudflare resources and must explicitly confirm any publication or remote migration.
 
-## Preferências atuais da aplicação Android
+## Current Android app preferences
 
-- Histórico de observações: máximo de dez registos em cada página, com navegação anterior/seguinte e número da página; gráfico independente da paginação.
-- Ícones nos botões, mantendo os rótulos claros. Menu Sobre no estilo de MaravilhaBasket com versão instalada, crédito Desenvolvido por Rui Ribeiro e GitHub @ruialexrib. Splash breve com a mesma identidade visual, ícone, versão e créditos.
+- Observation history: maximum of ten records per page, with previous/next navigation and page numbering; chart independent from pagination.
+- Icons on buttons while keeping labels clear. About menu in the MaravilhaBasket style with installed version, “Developed by Rui Ribeiro” credit and GitHub @ruialexrib. Brief splash with the same visual identity, icon, version and credits.
 
-## Publicação do código
+## Code publication
 
-Manter o README público em inglês, seguindo a estrutura do MaravilhaBasket. Não incluir endereços reais, identificadores D1, credenciais, HTML capturado ou artefactos compilados. Guardar a configuração da instalação em secrets/ e executar node scripts/check-public.mjs antes de publicar. Um resultado inconclusivo sobre Git ou dependências impede a aprovação final.
+Keep the public README in English, following the MaravilhaBasket structure. Do not include real addresses, D1 identifiers, credentials, captured HTML or compiled artifacts. Store installation configuration in secrets/ and run node scripts/check-public.mjs before publication. An inconclusive result for Git or dependencies prevents final approval.
