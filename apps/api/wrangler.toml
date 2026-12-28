@@ -1,0 +1,11 @@
+name = "ikariam-tracker-local"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+[[d1_databases]]
+binding = "DB"
+database_name = "tracker"
+database_id = "00000000-0000-4000-8000-000000000001"
+migrations_dir = "migrations"
+
+[vars]
+PASSIVE_FIXTURES = "true"

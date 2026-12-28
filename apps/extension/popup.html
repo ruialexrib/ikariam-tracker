@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-PT">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Ikariam Tracker</title>
+  <link rel="stylesheet" href="theme.css">
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body class="popup tracker-popup">
+  <header class="topbar">
+    <span class="mark">IT</span>
+    <strong>Ikariam Tracker</strong>
+    <button class="header-button" id="settingsButton" type="button" aria-controls="settingsView" aria-expanded="false">Definições</button>
+  </header>
+  <main>
+    <div id="homeView">
+      <section id="gamePanel" hidden class="collection-card">
+        <div class="collection-line">
+          <div class="collection-label"><span id="collectionDot" class="state-dot"></span><strong id="collectionState">Recolha suspensa</strong></div>
+          <label class="switch" title="Ativar ou suspender recolha"><input id="gameEnabled" type="checkbox" aria-label="Ativar leitura passiva"><span></span></label>
+        </div>
+        <p id="gameStatus" role="status" class="compact-muted"></p>
+        <p id="gameFeedback" role="status" class="feedback" hidden></p>
+      </section>
+      <section id="fixturePanel" hidden class="collection-card">
+        <label><input id="fixtureEnabled" type="checkbox" style="width:auto"> Ativar recolha fictícia</label>
+        <p id="fixtureStatus" role="status"></p>
+        <a href="http://127.0.0.1:8790/fixtures/local-account.html" target="_blank" rel="noopener noreferrer">Abrir página fictícia</a>
+      </section>
+      <section class="sync-card">
+        <div class="sync-heading"><span class="compact-muted">Última sincronização</span><span id="syncState" class="state-pill">Sem registos</span></div>
+        <strong id="syncDate">Desconhecido</strong>
+        <button id="syncDetails" type="button" class="secondary compact-button" hidden>Ver detalhes</button>
+      </section>
+      <section id="accountsPanel" class="accounts-card">
+        <div class="section-heading"><h2>As minhas contas</h2><button id="addProfile" type="button" class="text-button">Adicionar</button></div>
+        <ul id="accountOverview"></ul>
+        <p id="noProfiles" class="compact-muted">Ainda não existem contas configuradas.</p>
+      </section>
+    </div>
+    <div id="settingsView" hidden>
+      <details id="configPanel">
+        <summary id="configuration">Credencial</summary>
+        <form id="settings">
+          <label for="endpoint">Endereço do Worker / API</label><input id="endpoint" type="url" required placeholder="https://tracker.example.invalid">
+          <label for="token">Credencial privada</label><input id="token" type="password" required autocomplete="off">
+          <button type="submit">Guardar credencial</button><p id="credentialStatus" role="status" hidden></p>
+        </form>
+      </details>
+      <details id="profilesPanel">
+        <summary>Gerir contas</summary>
+        <ul id="gameProfiles"></ul>
+        <form id="gameProfileForm">
+          <label for="gameHost">Domínio do servidor</label><input id="gameHost" required placeholder="s123-pt.ikariam.gameforge.com">
+          <label for="gamePlayer">ID do jogador</label><input id="gamePlayer" required>
+          <label for="gameName">Nome da conta</label><input id="gameName" required>
+          <button type="submit">Adicionar conta</button>
+        </form>
+      </details>
+      <details id="advancedPanel">
+        <summary>Avançado</summary>
+        <div class="advanced-body">
+          <h2>Registos e sincronização</h2>
+          <ul id="entries"></ul>
+          <button id="sync" class="secondary" type="button">Tentar sincronizar novamente</button>
+
+          <a id="localDashboard" href="http://127.0.0.1:5173" target="_blank" rel="noopener noreferrer" hidden>Abrir painel local</a>
+        </div>
+      </details>
+    </div>
+    <p id="status" role="status" class="feedback"></p>
+  </main>
+  <script type="module" src="apps/extension/src/popup.js"></script>
+</body>
+</html>

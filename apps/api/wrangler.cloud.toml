@@ -1,0 +1,10 @@
+# Example only. Copy to wrangler.cloud.local.toml and configure your own Worker and D1.
+# Do not deploy this example as-is.
+name = "ikariam-tracker-example"
+main = "src/index.ts"
+compatibility_date = "2025-11-01"
+[[d1_databases]]
+binding = "DB"
+database_name = "ikariam-tracker-example"
+database_id = "00000000-0000-4000-8000-000000000001"
+migrations_dir = "migrations"

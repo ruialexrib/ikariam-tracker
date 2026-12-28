@@ -1,0 +1,14 @@
+[
+  {
+    "community": "pt",
+    "server_id": "demo-alfa",
+    "player_id": "42",
+    "display_name": "Atena"
+  },
+  {
+    "community": "pt",
+    "server_id": "demo-beta",
+    "player_id": "42",
+    "display_name": "Atena"
+  }
+]

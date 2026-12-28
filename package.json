@@ -1,0 +1,32 @@
+{
+  "name": "ikariam-tracker",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "db:migrate": "npm run migrate -w @tracker/api",
+    "db:seed": "node scripts/seed.mjs",
+    "dev": "docker compose --env-file secrets/local.env up --build",
+    "lint": "eslint apps packages",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-transform-types --test tests/*.test.ts",
+    "test:d1": "node scripts/seed.mjs --test",
+    "build": "npm run build -w @tracker/api && npm run build -w @tracker/dashboard && npm run build -w @tracker/extension",
+    "build:extension": "node scripts/build-extension.mjs",
+    "check:syntax": "node scripts/check.mjs",
+    "build:worker": "node scripts/build-worker.mjs",
+    "check:public": "node scripts/check-public.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3",
+    "@types/node": "24.10.1",
+    "eslint": "9.39.1",
+    "typescript-eslint": "8.46.4"
+  }
+}

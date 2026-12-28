@@ -1,0 +1,32 @@
+services:
+  api:
+    build: .
+    ports:
+      - "127.0.0.1:8787:8787"
+    environment:
+      DEV_TOKEN: ${DEV_TOKEN:?Define DEV_TOKEN em secrets/local.env}
+    volumes:
+      - d1:/app/apps/api/.wrangler
+    command: sh -c "printf 'DEV_TOKEN=%s\n' \"$$DEV_TOKEN\" > apps/api/.dev.vars && npm run db:migrate && npm run dev -w @tracker/api"
+  dashboard:
+    build: .
+    ports:
+      - "127.0.0.1:5173:5173"
+    command: npm run dev -w @tracker/dashboard
+    depends_on:
+      - api
+  android:
+    profiles: ["android"]
+    build:
+      context: .
+      dockerfile: android/Dockerfile
+    environment:
+      TRACKER_API_URL: ${TRACKER_API_URL:-}
+    volumes:
+      - ./android/build:/output
+      - ./secrets/android-signing:/signing
+volumes:
+  d1:
+
+
+
