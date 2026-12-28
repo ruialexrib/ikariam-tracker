@@ -47,8 +47,8 @@ Build the clients for your own private API; no public APK or browser-store relea
    ```
 
 3. Load `apps/extension/dist/chrome` as an unpacked extension in Chrome or Opera. In Firefox, load `apps/extension/dist/firefox/manifest.json` through `about:debugging#/runtime/this-firefox`.
-4. In **Definições** (Settings), enter your own Worker URL and private extension token. Under **Gerir contas** (Manage accounts), configure each account and explicitly enable collection.
-5. [Build the Android APK](#build-the-android-app) and sign in using a separate read-only token. Open the dashboard and select **Ver evolução** (View progress) for an account.
+4. In **Settings**, enter your own Worker URL and private extension token. Under **Manage accounts**, configure each account and explicitly enable collection.
+5. [Build the Android APK](#build-the-android-app) and sign in using a separate read-only token. Open the dashboard and select **View progress** for an account.
 
 The desktop dashboard is intended for local development. Private cloud builds allow only the HTTPS API address configured at build time; credentials are entered at runtime and are never embedded in the packages.
 
