@@ -21,10 +21,12 @@ final class Updates {
  private AlertDialog dialog;
  private volatile HttpURLConnection connection;
  private volatile boolean cancelled;
+ private TrackerStore.ConnectionSettings source;
 
  Updates(Main app){this.app=app;}
 
  void save(Bundle state){
+  state.putString("updateEndpoint",app.store.address());
   state.putBoolean("checkedRelease",checked&&!checking&&!downloading&&pending==null);
   if(pending!=null&&!downloading){
    state.putString("release",pending.version);
@@ -36,7 +38,7 @@ final class Updates {
  }
 
  void restore(Bundle state){
-  if(state==null)return;
+  if(state==null||!app.store.address().equals(state.getString("updateEndpoint")))return;
   checked=state.getBoolean("checkedRelease");
   String version=state.getString("release");
   if(version!=null)try{
@@ -112,12 +114,12 @@ final class Updates {
   else{pending=null;app.note("Instalação não autorizada. Podes tentar novamente em Sobre.");}
  }
 
- // Only the pinned Tracker endpoint receives the Android credential. Never follow redirects.
+ // One saved endpoint/credential pair for the entire update operation. Never follow redirects.
  private HttpURLConnection open(long asset)throws Exception{
   if(cancelled||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
-  String base=TrackerStore.endpoint(app.store.address());
-  String token=app.store.token();
-  if(token.isEmpty())throw new IOException();
+  if(source==null)source=app.store.credentials();
+  if(cancelled||Thread.currentThread().isInterrupted())throw new InterruptedIOException();
+  String base=source.base,token=source.token;
   String path=asset==0?"/android/update":"/android/update/"+asset;
   HttpURLConnection c=(HttpURLConnection)new URL(base+path).openConnection();
   connection=c;

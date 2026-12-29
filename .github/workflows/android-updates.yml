@@ -40,8 +40,9 @@ jobs:
       - run: node --experimental-transform-types --test tests/*.test.ts
       - run: node scripts/check.mjs && node scripts/build-worker.mjs
       - run: |
-          javac -d "$RUNNER_TEMP" android/UpdatePolicy.java tests/UpdatePolicyTest.java
+          javac -encoding UTF-8 -d "$RUNNER_TEMP" android/UpdatePolicy.java tests/UpdatePolicyTest.java android/EndpointPolicy.java tests/EndpointPolicyTest.java
           java -cp "$RUNNER_TEMP" pt.ruialexrib.ikariamtracker.UpdatePolicyTest
+          java -cp "$RUNNER_TEMP" pt.ruialexrib.ikariamtracker.EndpointPolicyTest
       - run: |
           docker build -f android/Dockerfile -t tracker-android .
-          docker run --rm --tmpfs /signing --tmpfs /output -e TRACKER_API_URL=https://tracker.example.invalid tracker-android cloud
+          docker run --rm --tmpfs /signing --tmpfs /output tracker-android cloud

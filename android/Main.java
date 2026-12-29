@@ -25,7 +25,7 @@ public final class Main extends Activity {
  static final String[] METRICS={"total","generals","scientists","rank"}, LABELS={"Total","Generais","Cientistas","Posição"};
  final ExecutorService executor=Executors.newSingleThreadExecutor();
  TrackerStore store;
- final Updates updates=new Updates(this);
+ Updates updates=new Updates(this);
  void note(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
  @Override protected void onSaveInstanceState(Bundle out){updates.save(out);super.onSaveInstanceState(out);}
  @Override protected void onPause(){updates.pause();super.onPause();}
@@ -43,7 +43,7 @@ public final class Main extends Activity {
  ArrayList<JSONObject> chartRows=new ArrayList<>();
  int chosenMetric=0;
  boolean busy=false;
- int generation=0;
+ volatile int generation=0;
  int dp(int x){return Math.round(x*getResources().getDisplayMetrics().density);}
  GradientDrawable bg(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  GradientDrawable border(int color,int radius){GradientDrawable d=bg(color,radius);d.setStroke(dp(1),LINE);return d;}
@@ -143,10 +143,17 @@ public final class Main extends Activity {
  }
  void settings(){
   LinearLayout form=vertical();form.setPadding(dp(20),dp(8),dp(20),dp(8));
-  EditText address=field(form,"Endereço do Worker",BuildSettings.LOCAL_ALLOWED?TrackerStore.LOCAL:TrackerStore.CLOUD,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);address.setText(store.address().isEmpty()?(BuildSettings.LOCAL_ALLOWED?TrackerStore.LOCAL:TrackerStore.CLOUD):store.address());
+  EditText address=field(form,"Endereço do Worker",BuildSettings.LOCAL_ALLOWED?TrackerStore.LOCAL:"https://…",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);address.setText(store.address().isEmpty()?(BuildSettings.LOCAL_ALLOWED?TrackerStore.LOCAL:""):store.address());
+  form.addView(text("Introduz o endereço do teu Worker e a credencial de leitura desse servidor. Só será usada nesta ligação.",13,MUTED));
   EditText token=field(form,"Credencial privada","Introduzir token",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
   AlertDialog dialog=new AlertDialog.Builder(this).setTitle("Configuração privada").setView(form).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",null).create();
-  dialog.setOnShowListener(v->{setButtonIcon(dialog.getButton(AlertDialog.BUTTON_POSITIVE),"check",GREEN);setButtonIcon(dialog.getButton(AlertDialog.BUTTON_NEGATIVE),"close",GREEN);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{try{store.configure(address.getText().toString(),token.getText().toString());dialog.dismiss();refresh();}catch(Exception e){token.setError("Não foi possível guardar a configuração. Verifica o endereço e a credencial.");}});});dialog.show();
+  dialog.setOnShowListener(v->{setButtonIcon(dialog.getButton(AlertDialog.BUTTON_POSITIVE),"check",GREEN);setButtonIcon(dialog.getButton(AlertDialog.BUTTON_NEGATIVE),"close",GREEN);dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(w->{
+   String target,credential=token.getText().toString();
+   try{target=TrackerStore.endpoint(address.getText().toString());}catch(IllegalArgumentException e){address.setError("Introduz um endereço HTTPS válido do Worker.");return;}
+   try{EndpointPolicy.validateToken(credential);}catch(IllegalArgumentException e){token.setError("Introduz a credencial privada deste Worker.");return;}
+   generation++;busy=false;updates.close();
+   try{store.configure(target,credential);dialog.dismiss();accounts=new JSONArray();historyPager.reset();chartRows.clear();renderOverview();updates=new Updates(this);updates.ready();updates.resume();updates.start();refresh();}catch(Exception e){updates=new Updates(this);updates.ready();updates.resume();token.setError("Não foi possível guardar a configuração.");}
+  });});dialog.show();
  }
  String displayDate(String utc){if(utc==null||utc.isEmpty()||utc.equals("null"))return "Desconhecido";try{return Instant.parse(utc).atZone(LISBON).format(DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm"));}catch(Exception e){return "Desconhecido";}}
  String shortDate(long millis){return Instant.ofEpochMilli(millis).atZone(LISBON).format(DateTimeFormatter.ofPattern("dd/MM HH:mm"));}
@@ -155,7 +162,7 @@ public final class Main extends Activity {
  void refresh(){
   if(store.address().isEmpty()){status("Configura a ligação privada para consultar as contas.",false);return;}
   if(busy)return;busy=true;status("A atualizar…",false);final int tag=++generation;final String selectedId=selected==null?null:selected.optString("id");
-  executor.execute(()->{try{JSONArray list=store.get("/accounts").getJSONArray("accounts");runOnUiThread(()->{if(tag!=generation||isFinishing())return;busy=false;accounts=list;status("Atualizado às "+ZonedDateTime.now(LISBON).format(DateTimeFormatter.ofPattern("HH:mm")),false);JSONObject match=null;for(int i=0;i<list.length();i++){JSONObject a=list.optJSONObject(i);if(a!=null&&a.optString("id").equals(selectedId))match=a;}if(match==null){selected=null;renderOverview();}else openAccount(match);});}catch(Exception e){runOnUiThread(()->{if(tag!=generation||isFinishing())return;busy=false;status("Não foi possível consultar a API. Verifica a ligação e a credencial.",true);});}});
+  executor.execute(()->{try{if(tag!=generation)return;TrackerStore.ConnectionSettings session=store.credentials();if(tag!=generation)return;JSONArray list=store.get("/accounts",session).getJSONArray("accounts");runOnUiThread(()->{if(tag!=generation||isFinishing())return;busy=false;accounts=list;status("Atualizado às "+ZonedDateTime.now(LISBON).format(DateTimeFormatter.ofPattern("HH:mm")),false);JSONObject match=null;for(int i=0;i<list.length();i++){JSONObject a=list.optJSONObject(i);if(a!=null&&a.optString("id").equals(selectedId))match=a;}if(match==null){selected=null;renderOverview();}else openAccount(match);});}catch(Exception e){runOnUiThread(()->{if(tag!=generation||isFinishing())return;busy=false;status("Não foi possível consultar a API. Verifica a ligação e a credencial.",true);});}});
  }
  void summaryCell(LinearLayout parent,String label,String value){LinearLayout c=vertical();c.setBackground(bg(BG,10));c.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),0,dp(3),0);parent.addView(c,p);c.addView(text(label,12,MUTED));c.addView(bold(value,20,INK));}
  void labeled(LinearLayout c,String label,String value){LinearLayout r=row();r.setPadding(0,dp(6),0,dp(6));r.addView(text(label,12,MUTED),new LinearLayout.LayoutParams(0,-2,1));TextView v=bold(value,12,INK);v.setGravity(Gravity.END);r.addView(v);c.addView(r);}
@@ -196,12 +203,13 @@ public final class Main extends Activity {
   boolean first=!historyPager.hasPage();busy=true;final int tag=++generation;final String id=selected.optString("id");status("A consultar o histórico.",false);
   renderHistory();if(navigate)scrollToHistory();
   executor.execute(()->{try{
+   if(tag!=generation)return;TrackerStore.ConnectionSettings session=store.credentials();if(tag!=generation)return;
    String route="/accounts/"+id+"/history";
-   JSONObject page=store.get(route+"?limit="+HistoryPager.PAGE_SIZE+(cursor==null?"":"&cursor="+java.net.URLEncoder.encode(cursor,"UTF-8")));
+   JSONObject page=store.get(route+"?limit="+HistoryPager.PAGE_SIZE+(cursor==null?"":"&cursor="+java.net.URLEncoder.encode(cursor,"UTF-8")),session);
    ArrayList<JSONObject> rows=readRows(page.getJSONArray("items"),HistoryPager.PAGE_SIZE);
    String next=page.isNull("next_cursor")?null:page.optString("next_cursor",null);
    ArrayList<JSONObject> graph=new ArrayList<>();
-   if(first){try{graph=readRows(store.get(route+"?limit=50").getJSONArray("items"),50);}catch(Exception unavailable){graph.addAll(rows);}}
+   if(first&&tag==generation){try{graph=readRows(store.get(route+"?limit=50",session).getJSONArray("items"),50);}catch(Exception unavailable){graph.addAll(rows);}}
    final ArrayList<JSONObject> graphResult=graph;
    runOnUiThread(()->{
     if(tag!=generation||isFinishing())return;

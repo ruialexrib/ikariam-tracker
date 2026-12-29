@@ -36,10 +36,10 @@ javac -encoding UTF-8 -d android/build/test-classes android/HistoryPager.java te
 java -cp android/build/test-classes pt.ruialexrib.ikariamtracker.HistoryPagerTest
 ```
 
-For Android APK generation, see the README. An exact HTTPS Worker URL is required for cloud mode; local mode uses the emulator loopback. Verify the signed APK and test on a device before distribution.
+For Android APK generation, see the README. Cloud mode is independent of installation configuration: it contains no Worker URL, and the user enters their HTTPS destination and credential in the app. Local mode additionally permits the exact emulator loopback. Verify the signed APK and test on a device before distribution.
 
 ## Build privacy
 
-Set `TRACKER_LOCAL_ONLY=1` for an extension build that cannot contact any cloud Worker. With a private `TRACKER_API_URL` in the environment or `secrets/cloud.env`, regular packages authorize that specific origin, and fixture packages remain local-only. No runtime credential is included in the client bundles. The Android Docker service receives only the explicitly configured Worker URL, not the extension or Android token.
+Set `TRACKER_LOCAL_ONLY=1` for an extension build that cannot contact any cloud Worker. With a private `TRACKER_API_URL` in the environment or `secrets/cloud.env`, regular extension packages authorize that specific origin, and fixture packages remain local-only. No runtime credential is included in the client bundles. The Android Docker service receives neither the Worker address nor an extension or Android token. Release signing material is mounted locally and excluded from the build context.
 
 Never commit the generated bundles, APKs, signing keys, real DOM captures, database files or private environment files. Use the public preflight instructions in SECURITY.md before committing or pushing.
