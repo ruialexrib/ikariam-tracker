@@ -33,6 +33,9 @@ jobs:
       - name: Lint
         if: ${{ !cancelled() }}
         run: npm run lint
+      - name: Build workspaces
+        if: ${{ !cancelled() }}
+        run: npm run build
   verify:
     runs-on: ubuntu-latest
     steps:

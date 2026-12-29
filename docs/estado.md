@@ -7,5 +7,6 @@
 - Extension 0.2.5: opt-in passive DOM reader, exact per-server permissions, persistent queue, compact popup and diagnostics. Manual registration is not available.
 - API: D1 schema, validation, idempotency, cursor pagination, scoped read-only tokens, local-only development credentials and bounded observation payloads.
 - Verification: the dependency-free Node/SQLite contract tests, Java pagination test, standalone Worker and extension build commands can run independently. Full npm dependency audit, reproducible lockfile, strict type checking, Wrangler/D1 integration and the latest Android build/device validation are still required.
+- The GitHub Actions dependency audit found 15 vulnerabilities in the previous pinned versions, including one critical advisory. Hono, Wrangler, Vite and typescript-eslint have been updated to the audit-recommended versions; the new lockfile and audit results must be validated before release.
 - No production deployment or releases are performed by the build commands.
 - Private development notes and live installation configuration must stay under the ignored `secrets/` directory.
