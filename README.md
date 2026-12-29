@@ -6,7 +6,7 @@
 
 ### A private dashboard for tracking your own Ikariam accounts.
 
-![Android 0.2.2](https://img.shields.io/badge/Android-v0.2.2-16835f?logo=android&logoColor=white)
+![Android 0.2.3](https://img.shields.io/badge/Android-v0.2.3-16835f?logo=android&logoColor=white)
 ![Extension 0.2.5](https://img.shields.io/badge/Extension-v0.2.5-16835f)
 ![Android 8 or later](https://img.shields.io/badge/Android-8%2B-16835f?logo=android&logoColor=white)
 ![Cloudflare D1](https://img.shields.io/badge/Cloudflare-D1-F38020?logo=cloudflare&logoColor=white)
@@ -101,9 +101,19 @@ Set `TRACKER_API_URL` in your ignored `secrets/local.env` to the exact HTTPS add
 docker compose --env-file secrets/local.env --profile android run --rm --build android cloud
 ```
 
-The test APK is written to `android/build/IkariamTracker-0.2.2-cloud.apk`. Use the same private signing key to update an existing installation. For emulator testing, replace `cloud` with `local` and use the local API at `http://10.0.2.2:8787`.
+The test APK is written to `android/build/IkariamTracker-0.2.3-cloud.apk`. Use the same private signing key to update an existing installation. For emulator testing, replace `cloud` with `local` and use the local API at `http://10.0.2.3:8787`.
 
 The included build uses a private debug signing key. Do not publish that key or the private build artifacts. A release-signing and distribution process is not yet configured.
+
+### Private Android updates
+
+Install 0.2.3 manually once. A configured app checks for newer stable Android releases in the background on launch. Use **Sobre → Verificar atualizações** to retry. The app asks before downloading, verifies size, SHA-256, application ID, version name, increasing version code and the signing certificate, then hands off to the Android installer. Declining an update or a failed check leaves the dashboard usable.
+
+1. [Enable the private update routes](docs/cloudflare.md#private-android-updates) on the Worker. Use the Android read-only credential in the app.
+2. For each new version, increase both manifest versions and update the APK filename in the build script. Keep the same signing certificate, application ID and configured API origin. Use a distribution build. Never distribute the test key or debug APK.
+3. In the private repository, publish a stable release tagged `android-vX.Y.Z` with the signed asset `IkariamTracker-X.Y.Z-cloud.apk` and GitHub's SHA-256 digest. The Worker checks the 100 most recent release records and selects the highest eligible numeric version. Drafts, pre-releases, browser releases and local APKs are ignored.
+
+To verify on a test device, install the baseline, configure the test Worker, then provide a higher signed version. Check cancellation, refusal of installation permission, manual retry, confirmation and preservation of settings. Repeat with an unrelated signing certificate and verify rejection. No release is created by the tests.
 
 ## Development and verification
 

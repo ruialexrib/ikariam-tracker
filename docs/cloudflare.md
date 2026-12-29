@@ -50,3 +50,9 @@ The extension does not provide manual registration. Passive data may only use ac
 
 Official documentation: [D1](https://developers.cloudflare.com/d1/get-started/), [bindings](https://developers.cloudflare.com/d1/best-practices/remote-development/), [Worker secrets](https://developers.cloudflare.com/workers/configuration/secrets/).
 
+
+## Private Android updates
+
+Build the Worker with `node scripts/build-worker.mjs` and update it manually when ready. No D1 migration is needed. In the Worker's secret settings add `GITHUB_RELEASES_TOKEN`, a fine-grained GitHub token restricted to this repository with **Contents: read-only**. Keep it out of Git, APKs and logs. Rotate it before expiry or remove it to disable updates. Do not reuse the app's Android credential. See [GitHub release assets](https://docs.github.com/en/rest/releases/assets#get-a-release-asset).
+
+Both routes require the existing `ANDROID_TOKEN` bearer credential. `GET /api/v1/android/update` returns the tag, filename, asset ID, byte size and digest, or 204 if no eligible release exists. Missing GitHub configuration returns 503. `GET /api/v1/android/update/{id}` streams only the current eligible APK. If the release changed, check again. The Worker never forwards either credential to the asset CDN. Clients with the Android token can download the private APK, so revoke lost credentials.

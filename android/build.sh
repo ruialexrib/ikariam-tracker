@@ -33,6 +33,6 @@ sed "s/android:usesCleartextTraffic=\"false\"/android:usesCleartextTraffic=\"$lo
 zip -qj "$work/temp.apk" "$work/classes.dex"
 "$B/zipalign" -f 4 "$work/temp.apk" "$work/aligned.apk"
 if [[ ! -f /signing/debug.jks ]]; then keytool -genkeypair -keystore /signing/debug.jks -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Android Debug,O=Local,C=PT"; fi
-"$B/apksigner" sign --ks /signing/debug.jks --ks-pass pass:android --key-pass pass:android --out "/output/IkariamTracker-0.2.2-$mode.apk" "$work/aligned.apk"
-"$B/apksigner" verify "/output/IkariamTracker-0.2.2-$mode.apk"
-echo "APK de teste: /output/IkariamTracker-0.2.2-$mode.apk"
+"$B/apksigner" sign --ks /signing/debug.jks --ks-pass pass:android --key-pass pass:android --out "/output/IkariamTracker-0.2.3-$mode.apk" "$work/aligned.apk"
+"$B/apksigner" verify "/output/IkariamTracker-0.2.3-$mode.apk"
+echo "APK de teste: /output/IkariamTracker-0.2.3-$mode.apk"

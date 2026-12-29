@@ -2,7 +2,7 @@ import {metrics,utc,validateObservation,type Account,type Summary,type HistoryRo
 type Value = string|number|null;
 export interface Statement {bind(...values:Value[]):Statement; first<T>():Promise<T|null>; all<T>():Promise<{results:T[]}>}
 export interface Database {prepare(sql:string):Statement; batch(statements:Statement[]):Promise<{meta:{changes:number}}[]>}
-export type Env = {DB:Database; DEV_TOKEN?:string; TRACKER_TOKEN?:string; EXTENSION_TOKEN?:string; ANDROID_TOKEN?:string; DASHBOARD_TOKEN?:string; DASHBOARD_ORIGIN?:string; PASSIVE_FIXTURES?:string; PASSIVE_COLLECTION?:string};
+export type Env = {DB:Database; GITHUB_RELEASES_TOKEN?:string; DEV_TOKEN?:string; TRACKER_TOKEN?:string; EXTENSION_TOKEN?:string; ANDROID_TOKEN?:string; DASHBOARD_TOKEN?:string; DASHBOARD_ORIGIN?:string; PASSIVE_FIXTURES?:string; PASSIVE_COLLECTION?:string};
 type AccountRow = Account & {id:string};
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
 const error=(message:string,status:number)=>json({error:message},status);
@@ -69,6 +69,54 @@ async function history(db:Database,id:string,url:URL):Promise<Response>{
  const items=rows.slice(0,limit);const last=items.at(-1);
  return json({items,next_cursor:rows.length>limit&&last?last.observed_at+'|'+last.event_id:null});
 }
+// Expose one validated APK, never arbitrary GitHub objects or signed redirect URLs.
+const releasesUrl='https://api.github.com/repos/ruialexrib/ikariam-tracker/releases';
+type AndroidAsset={tag:string;name:string;id:number;size:number;digest:string};
+type Release={draft:boolean;prerelease:boolean;tag_name:string;assets:(AndroidAsset & {state:string})[]};
+
+function newestAndroid(releases:Release[]):AndroidAsset|null{
+ let latest:AndroidAsset|null=null;
+ let best=-1n;
+ for(const release of releases){
+  if(release.draft!==false||release.prerelease!==false)continue;
+  const match=/^android-v([0-9]{1,9}\.[0-9]{1,9}\.[0-9]{1,9})$/.exec(release.tag_name);
+  if(!match)continue;
+  const name='IkariamTracker-'+match[1]+'-cloud.apk';
+  const assets=release.assets.filter(a=>a.name===name);
+  if(assets.length!==1)continue;
+  const {id,size,digest,state}=assets[0];
+  if(state!=='uploaded'||!Number.isSafeInteger(id)||id<=0||!Number.isSafeInteger(size)||
+     size<=0||size>64*1024*1024||!/^sha256:[a-f0-9]{64}$/.test(digest))continue;
+  const rank=match[1].split('.').reduce((n,v)=>n*1000000000n+BigInt(v),0n);
+  if(rank>best){best=rank;latest={tag:release.tag_name,name,id,size,digest};}
+ }
+ return latest;
+}
+
+async function androidUpdate(token:string,requested?:string):Promise<Response>{
+ const headers={Authorization:'Bearer '+token,'User-Agent':'IkariamTracker-Updates'};
+ const metadata=await fetch(releasesUrl+'?per_page=100',{
+  headers:{...headers,Accept:'application/vnd.github+json'},redirect:'manual'
+ });
+ if(metadata.status!==200)return error('Consulta indisponível',502);
+ const asset=newestAndroid(await metadata.json() as Release[]);
+ if(!requested)return asset?json(asset):new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
+ if(!asset||requested!==String(asset.id))return error('Versão indisponível',404);
+ let response=await fetch(releasesUrl+'/assets/'+asset.id,{
+  headers:{...headers,Accept:'application/octet-stream'},redirect:'manual'
+ });
+ if(response.status===302){
+  const destination=new URL(response.headers.get('Location')||'');
+  if(destination.protocol!=='https:'||destination.username||destination.password||destination.port||
+    !['release-assets.githubusercontent.com','objects.githubusercontent.com'].includes(destination.hostname))
+   return error('Destino inválido',502);
+  // A fresh request strips the repository credential at the origin boundary.
+  response=await fetch(destination.href,{redirect:'manual'});
+ }
+ if(response.status!==200||!response.body)return error('Transferência indisponível',502);
+ return new Response(response.body,{headers:{'Cache-Control':'private, no-store','Content-Type':'application/vnd.android.package-archive'}});
+}
+
 export async function handle(request:Request,env:Env):Promise<Response>{
  const url=new URL(request.url);const origin=request.headers.get('Origin');
  const allowed=origin==='http://127.0.0.1:5173'||origin==='http://localhost:5173'||(!!env.DASHBOARD_ORIGIN&&origin===env.DASHBOARD_ORIGIN);
@@ -77,6 +125,12 @@ export async function handle(request:Request,env:Env):Promise<Response>{
  const local=['127.0.0.1','localhost'].includes(url.hostname);
  const auth=request.headers.get('Authorization');const matches=(token:string|undefined)=>!!token&&auth==='Bearer '+token;const readOnly=matches(env.ANDROID_TOKEN)||matches(env.DASHBOARD_TOKEN);const authorized=readOnly||(local&&matches(env.DEV_TOKEN))||matches(env.TRACKER_TOKEN)||matches(env.EXTENSION_TOKEN);if(!authorized)return cors(error('Autenticação necessária',401));
  try{
+ const update=/^\/api\/v1\/android\/update(?:\/([1-9]\d{0,15}))?$/.exec(url.pathname);
+ if(update&&request.method==='GET'){
+  if(!matches(env.ANDROID_TOKEN))return error('Acesso negado',403);
+  if(!env.GITHUB_RELEASES_TOKEN)return error('Atualizações não configuradas',503);
+  return await androidUpdate(env.GITHUB_RELEASES_TOKEN,update[1]);
+ }
  if(url.pathname==='/api/v1/observations'&&request.method==='POST'){if(readOnly)return cors(error('Credencial apenas de leitura',403));const allowFixture=env.PASSIVE_FIXTURES==='true'&&matches(env.DEV_TOKEN)&&local;return cors(await write(request,env.DB,allowFixture,env.PASSIVE_COLLECTION==='true'));}
  if(url.pathname==='/api/v1/accounts'&&request.method==='GET')return cors(await summaries(env.DB));
  const match=url.pathname.match(/^\/api\/v1\/accounts\/([^/]+)\/history$/);
