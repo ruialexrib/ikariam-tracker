@@ -7,9 +7,9 @@ test('ícone Android: manifesto, recursos adaptativos e pacote de atualização 
  assert.match(manifest,/android:icon="@mipmap\/ic_launcher"/);
  assert.match(manifest,/android:roundIcon="@mipmap\/ic_launcher"/);
  assert.match(manifest,/package="pt\.ruialexrib\.ikariamtracker"/);
- assert.match(manifest,/android:versionCode="5" android:versionName="0\.2\.2"/);
+ assert.match(manifest,/android:versionCode="6" android:versionName="0\.2\.3"/);
  assert.match(build,/-S android\/res/);
- assert.match(build,/IkariamTracker-0\.2\.2-/);
+ assert.match(build,/IkariamTracker-0\.2\.3-/);
  assert.match(read('res/mipmap-anydpi/ic_launcher.xml'),/<vector/);
  const adaptive=read('res/mipmap-anydpi-v26/ic_launcher.xml');
  assert.match(adaptive,/@color\/launcher_background/);
