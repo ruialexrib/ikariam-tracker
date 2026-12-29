@@ -6,7 +6,7 @@
 
 ### A private dashboard for tracking your own Ikariam accounts.
 
-![Android 0.2.4](https://img.shields.io/badge/Android-v0.2.4-16835f?logo=android&logoColor=white)
+![Android 0.2.5](https://img.shields.io/badge/Android-v0.2.5-16835f?logo=android&logoColor=white)
 ![Extension 0.2.5](https://img.shields.io/badge/Extension-v0.2.5-16835f)
 ![Android 8 or later](https://img.shields.io/badge/Android-8%2B-16835f?logo=android&logoColor=white)
 ![Cloudflare D1](https://img.shields.io/badge/Cloudflare-D1-F38020?logo=cloudflare&logoColor=white)
@@ -25,7 +25,7 @@ Ikariam Tracker records observations of the accounts you configure across differ
 - Record the last time your account was observed, the latest successful synchronization, and available scores.
 - Read total score and overall rank from the visible total ranking, and generals and scientists when their own ranking entries are displayed. These latter views still require real-world validation.
 - Collect observations automatically in authorized open tabs, without refreshing or navigating the game. There is no manual observation form in the extension.
-- Review estimated change over 24 hours when both dated measurements are available. The Android history has ten observations per page and an independent trend chart.
+- Review estimated change over 24 hours when both dated measurements are available. The Android history has ten observations per page and an independent trend chart. Pull down from the top of the overview or an account's detail screen and release to refresh its data.
 
 A visible authenticated page is not proof of a new login. The app deliberately leaves the last confirmed login unknown unless an explicit confirmed event exists.
 
@@ -101,7 +101,7 @@ The cloud APK is built without a Worker address or token. Each user enters their
 docker compose --env-file secrets/local.env --profile android run --rm --build android cloud
 ```
 
-The test APK is written to `android/build/IkariamTracker-0.2.4-cloud.apk`. Use the same private signing key to update an existing installation. For emulator testing, replace `cloud` with `local` and use the local API at `http://10.0.2.2:8787`.
+The test APK is written to `android/build/IkariamTracker-0.2.5-cloud.apk`. Use the same private signing key to update an existing installation. For emulator testing, replace `cloud` with `local` and use the local API at `http://10.0.2.2:8787`.
 
 The default build uses a private debug signing key. Do not distribute debug APKs or the debug key. For a distribution build, place a dedicated PKCS12 keystore (alias `ikariam-release`) at `secrets/android-signing/release.p12` and its matching store/key password in `secrets/android-signing/release.pass`. Keep the signing material private and back it up securely. The build will fail if either file is missing; it never creates or replaces the release key.
 
@@ -109,11 +109,11 @@ The default build uses a private debug signing key. Do not distribute debug APKs
 docker compose --env-file secrets/local.env --profile android run --rm --build android cloud release
 ```
 
-The signed generic distribution APK is written separately to `android/build/release/IkariamTracker-0.2.4-cloud.apk` and its signature is verified by the build. Do not distribute older installation-specific APKs. A debug-signed installation cannot be upgraded directly using a different release certificate. Before switching, preserve any required settings; install the release-signed baseline manually and retain the same release key for subsequent versions. Account history is stored in the private API, not the APK.
+The signed generic distribution APK is written separately to `android/build/release/IkariamTracker-0.2.5-cloud.apk` and its signature is verified by the build. Do not distribute older installation-specific APKs. A debug-signed installation cannot be upgraded directly using a different release certificate. Before switching, preserve any required settings; install the release-signed baseline manually and retain the same release key for subsequent versions. Account history is stored in the private API, not the APK.
 
 ### Private Android updates
 
-Install the generic 0.2.4 release manually once. A configured app checks for newer stable Android releases in the background on launch. Use **Sobre → Verificar atualizações** to retry. The app asks before downloading, verifies size, SHA-256, application ID, version name, increasing version code and the signing certificate, then hands off to the Android installer. Declining an update or a failed check leaves the dashboard usable.
+Install a generic signed release manually once. A configured app checks for newer stable Android releases in the background on launch. Use **Sobre → Verificar atualizações** to retry. The app asks before downloading, verifies size, SHA-256, application ID, version name, increasing version code and the signing certificate, then hands off to the Android installer. Declining an update or a failed check leaves the dashboard usable.
 
 1. [Enable the private update routes](docs/cloudflare.md#private-android-updates) on the Worker. Use the Android read-only credential in the app.
 2. For each new version, increase both manifest versions and update the APK filename in the build script. Keep the same signing certificate and application ID. Use a generic distribution build; never distribute the test key, debug APK or an installation-specific APK.

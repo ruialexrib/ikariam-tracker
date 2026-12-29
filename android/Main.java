@@ -37,6 +37,7 @@ public final class Main extends Activity {
  FrameLayout shell;
  TextView connection,heading,launchStatus;
  ScrollView scroll;
+ PullRefreshLayout pullRefresh;
  JSONArray accounts=new JSONArray();
  JSONObject selected;
  final HistoryPager<JSONObject> historyPager=new HistoryPager<>();
@@ -71,6 +72,7 @@ public final class Main extends Activity {
  }
  EditText field(LinearLayout c,String label,String hint,int type){TextView l=bold(label,13,INK);l.setPadding(0,dp(10),0,0);c.addView(l);EditText e=new EditText(this);e.setSingleLine(true);e.setTextColor(INK);e.setTextSize(15);e.setHint(hint);e.setInputType(type);c.addView(e);return e;}
  void status(String msg,boolean error){connection.setText(msg);connection.setTextColor(error?RED:MUTED);if(launchStatus!=null)launchStatus.setText(error||msg.startsWith("Atualizado")?"A abrir a aplicação.":msg);}
+ void setBusy(boolean loading){busy=loading;if(pullRefresh!=null)pullRefresh.setBusy(loading);}
  @Override public void onCreate(Bundle b){
   super.onCreate(b);getWindow().setStatusBarColor(NAVY);getWindow().setNavigationBarColor(NAVY);store=new TrackerStore(this);
   // Cancel the legacy write-queue job without sending or deleting any old observations.
@@ -80,10 +82,10 @@ public final class Main extends Activity {
   ImageView mark=new ImageView(this);mark.setImageResource(getApplicationInfo().icon);mark.setScaleType(ImageView.ScaleType.FIT_CENTER);header.addView(mark,new LinearLayout.LayoutParams(dp(42),dp(42)));
   TextView brand=bold("IKARIAM TRACKER",16,WHITE);brand.setPadding(dp(10),0,0,0);header.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
   Button config=button("Menu",this::menu,false,"menu");header.addView(config);root.addView(header);
-  scroll=new ScrollView(this);content=vertical();content.setPadding(dp(16),dp(16),dp(16),dp(20));scroll.addView(content);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));shell=new FrameLayout(this);shell.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(shell);
+  scroll=new ScrollView(this);content=vertical();content.setPadding(dp(16),dp(16),dp(16),dp(20));scroll.addView(content);pullRefresh=new PullRefreshLayout(this,scroll,()->{if(busy)return false;refresh();return busy;});root.addView(pullRefresh,new LinearLayout.LayoutParams(-1,0,1));shell=new FrameLayout(this);shell.addView(root,new FrameLayout.LayoutParams(-1,-1));setContentView(shell);
   root.setOnApplyWindowInsetsListener((v,insets)->{v.setPadding(0,insets.getSystemWindowInsetTop(),0,insets.getSystemWindowInsetBottom());return insets.consumeSystemWindowInsets();});
-  LinearLayout top=row();heading=bold("Visão geral",25,INK);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));top.addView(button("Atualizar",this::refresh,true,"refresh"));content.addView(top);
-  connection=text("",12,MUTED);content.addView(connection);space(content,12);
+  heading=bold("Visão geral",25,INK);content.addView(heading);
+  connection=text("",12,MUTED);connection.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);content.addView(connection);space(content,12);
   body=vertical();content.addView(body);renderOverview();
   updates.restore(b);
   if(!store.address().isEmpty())updates.start();
@@ -151,7 +153,7 @@ public final class Main extends Activity {
    String target,credential=token.getText().toString();
    try{target=TrackerStore.endpoint(address.getText().toString());}catch(IllegalArgumentException e){address.setError("Introduz um endereço HTTPS válido do Worker.");return;}
    try{EndpointPolicy.validateToken(credential);}catch(IllegalArgumentException e){token.setError("Introduz a credencial privada deste Worker.");return;}
-   generation++;busy=false;updates.close();
+   generation++;setBusy(false);updates.close();
    try{store.configure(target,credential);dialog.dismiss();accounts=new JSONArray();historyPager.reset();chartRows.clear();renderOverview();updates=new Updates(this);updates.ready();updates.resume();updates.start();refresh();}catch(Exception e){updates=new Updates(this);updates.ready();updates.resume();token.setError("Não foi possível guardar a configuração.");}
   });});dialog.show();
  }
@@ -161,8 +163,8 @@ public final class Main extends Activity {
  String signed(long value){return (value>0?"+":"")+number(value);}
  void refresh(){
   if(store.address().isEmpty()){status("Configura a ligação privada para consultar as contas.",false);return;}
-  if(busy)return;busy=true;status("A atualizar…",false);final int tag=++generation;final String selectedId=selected==null?null:selected.optString("id");
-  executor.execute(()->{try{if(tag!=generation)return;TrackerStore.ConnectionSettings session=store.credentials();if(tag!=generation)return;JSONArray list=store.get("/accounts",session).getJSONArray("accounts");runOnUiThread(()->{if(tag!=generation||isFinishing())return;busy=false;accounts=list;status("Atualizado às "+ZonedDateTime.now(LISBON).format(DateTimeFormatter.ofPattern("HH:mm")),false);JSONObject match=null;for(int i=0;i<list.length();i++){JSONObject a=list.optJSONObject(i);if(a!=null&&a.optString("id").equals(selectedId))match=a;}if(match==null){selected=null;renderOverview();}else openAccount(match);});}catch(Exception e){runOnUiThread(()->{if(tag!=generation||isFinishing())return;busy=false;status("Não foi possível consultar a API. Verifica a ligação e a credencial.",true);});}});
+  if(busy)return;setBusy(true);status("A atualizar…",false);final int tag=++generation;final String selectedId=selected==null?null:selected.optString("id");
+  executor.execute(()->{try{if(tag!=generation)return;TrackerStore.ConnectionSettings session=store.credentials();if(tag!=generation)return;JSONArray list=store.get("/accounts",session).getJSONArray("accounts");runOnUiThread(()->{if(tag!=generation||isFinishing())return;accounts=list;status("Atualizado às "+ZonedDateTime.now(LISBON).format(DateTimeFormatter.ofPattern("HH:mm")),false);JSONObject match=null;for(int i=0;i<list.length();i++){JSONObject a=list.optJSONObject(i);if(a!=null&&a.optString("id").equals(selectedId))match=a;}if(match==null){setBusy(false);selected=null;renderOverview();}else openAccount(match);});}catch(Exception e){runOnUiThread(()->{if(tag!=generation||isFinishing())return;setBusy(false);status("Não foi possível consultar a API. Verifica a ligação e a credencial.",true);});}});
  }
  void summaryCell(LinearLayout parent,String label,String value){LinearLayout c=vertical();c.setBackground(bg(BG,10));c.setPadding(dp(12),dp(10),dp(12),dp(10));LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,-2,1);p.setMargins(dp(3),0,dp(3),0);parent.addView(c,p);c.addView(text(label,12,MUTED));c.addView(bold(value,20,INK));}
  void labeled(LinearLayout c,String label,String value){LinearLayout r=row();r.setPadding(0,dp(6),0,dp(6));r.addView(text(label,12,MUTED),new LinearLayout.LayoutParams(0,-2,1));TextView v=bold(value,12,INK);v.setGravity(Gravity.END);r.addView(v);c.addView(r);}
@@ -179,8 +181,9 @@ public final class Main extends Activity {
   }
  }
  void openAccount(JSONObject account){
+  // Keep the refresh indicator active while rebuilding the account and starting its history request.
   generation++;busy=false;selected=account;historyPager.reset();chartRows=new ArrayList<>();chosenMetric=0;heading.setText("Evolução da conta");body.removeAllViews();
-  body.addView(button("Voltar às contas",()->{generation++;busy=false;renderOverview();scroll.smoothScrollTo(0,0);},false,"back"));space(body,4);
+  body.addView(button("Voltar às contas",()->{generation++;setBusy(false);renderOverview();scroll.smoothScrollTo(0,0);},false,"back"));space(body,4);
   LinearLayout c=card(body);c.addView(bold(account.optString("display_name"),23,INK));c.addView(text(account.optString("community")+" / Servidor "+account.optString("server_id")+" · Jogador "+account.optString("player_id"),13,MUTED));space(c,10);labeled(c,"Última observação",displayDate(account.optString("last_observation")));labeled(c,"Último acesso",displayDate(account.optString("last_access")));labeled(c,"Último início confirmado",displayDate(account.optString("last_login")));labeled(c,"Última sincronização",displayDate(account.optString("last_sync")));
   LinearLayout metricsCard=card(body);metricsCard.addView(bold("Pontuação e evolução",18,INK));for(int i=0;i<METRICS.length;i++){JSONObject m=metric(account,i);JSONObject last=m==null?null:m.optJSONObject("latest"),reference=m==null?null:m.optJSONObject("reference");space(metricsCard,8);metricsCard.addView(bold(LABELS[i]+": "+(last==null?"Desconhecido":number(last.optLong("value"))),17,INK));if(last!=null)metricsCard.addView(text("Medição: "+displayDate(last.optString("observed_at")),12,MUTED));if(reference==null||m.isNull("delta"))metricsCard.addView(text("Sem dados suficientes",12,MUTED));else{metricsCard.addView(bold(signed(m.optLong("delta"))+" / 24 h",14,GREEN));metricsCard.addView(text("Referência: "+displayDate(reference.optString("observed_at")),12,MUTED));}if(i<METRICS.length-1){space(metricsCard,8);line(metricsCard);}}
   historyBody=vertical();body.addView(historyBody);scroll.smoothScrollTo(0,0);fetchHistory(null,false);
@@ -200,7 +203,7 @@ public final class Main extends Activity {
  }
  void fetchHistory(String cursor,boolean navigate){
   if(selected==null||busy)return;
-  boolean first=!historyPager.hasPage();busy=true;final int tag=++generation;final String id=selected.optString("id");status("A consultar o histórico.",false);
+  boolean first=!historyPager.hasPage();setBusy(true);final int tag=++generation;final String id=selected.optString("id");status("A consultar o histórico.",false);
   renderHistory();if(navigate)scrollToHistory();
   executor.execute(()->{try{
    if(tag!=generation)return;TrackerStore.ConnectionSettings session=store.credentials();if(tag!=generation)return;
@@ -213,13 +216,13 @@ public final class Main extends Activity {
    final ArrayList<JSONObject> graphResult=graph;
    runOnUiThread(()->{
     if(tag!=generation||isFinishing())return;
-    busy=false;historyPager.accept(rows,next);
+    setBusy(false);historyPager.accept(rows,next);
     if(first)chartRows=graphResult;
     status("Histórico atualizado",false);renderHistory();if(navigate)scrollToHistory();
    });
   }catch(Exception e){runOnUiThread(()->{
    if(tag!=generation||isFinishing())return;
-   busy=false;status("Não foi possível carregar o histórico.",true);renderHistory();if(navigate)scrollToHistory();
+   setBusy(false);status("Não foi possível carregar o histórico.",true);renderHistory();if(navigate)scrollToHistory();
   });}});
  }
  void renderHistory(){
@@ -242,7 +245,7 @@ public final class Main extends Activity {
    history.addView(nav);
   }else if(!busy)history.addView(button("Tentar novamente",()->fetchHistory(null,false),false,"refresh"));
  }
- @Override public void onBackPressed(){if(selected!=null){generation++;busy=false;renderOverview();scroll.smoothScrollTo(0,0);}else super.onBackPressed();}
+ @Override public void onBackPressed(){if(selected!=null){generation++;setBusy(false);renderOverview();scroll.smoothScrollTo(0,0);}else super.onBackPressed();}
  final class TrendChart extends View{
   final Paint p=new Paint(3);ArrayList<long[]> points=new ArrayList<>();boolean rank;
   TrendChart(Context ctx){super(ctx);setContentDescription("Gráfico de evolução da pontuação");}
