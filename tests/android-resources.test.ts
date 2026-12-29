@@ -16,14 +16,29 @@ test('release signing is opt-in and separate from debug artifacts',()=>{
  assert.match(build,/--ks-pass env:ANDROID_SIGNING_PASSWORD --key-pass env:ANDROID_SIGNING_PASSWORD/);
  assert.match(build,/apksigner" verify "\$output"/);
 });
+test('public Android builds contain no configured Worker origin and use paired credentials',()=>{
+ const build=read('build.sh'), main=read('Main.java'), store=read('TrackerStore.java'), updates=read('Updates.java');
+ assert.doesNotMatch(build,/TRACKER_API_URL|CLOUD_API|cloud_api/);
+ assert.doesNotMatch(main+store,/TrackerStore\.CLOUD|BuildSettings\.CLOUD_API/);
+ assert.match(store,/synchronized ConnectionSettings credentials\(\)/);
+ assert.match(store,/new ConnectionSettings\(base,credential\)/);
+ assert.match(store,/setInstanceFollowRedirects\(false\)/);
+ assert.match(updates,/source=app\.store\.credentials\(\)/);
+ assert.match(updates,/setInstanceFollowRedirects\(false\)/);
+ assert.match(main,/generation\+\+;busy=false;updates\.close\(\);\s*try\{store\.configure/);
+ assert.match(main,/updates=new Updates\(this\);updates\.ready\(\);updates\.resume\(\);updates\.start\(\)/);
+ assert.match(main,/store\.get\(route\+"\?limit=50",session\)/);
+ const compose=readFileSync(new URL('../compose.yaml',import.meta.url),'utf8');
+ assert.doesNotMatch(compose,/TRACKER_API_URL/);
+});
 test('ícone Android: manifesto, recursos adaptativos e pacote de atualização coerentes',()=>{
  const manifest=read('AndroidManifest.xml'), build=read('build.sh');
  assert.match(manifest,/android:icon="@mipmap\/ic_launcher"/);
  assert.match(manifest,/android:roundIcon="@mipmap\/ic_launcher"/);
  assert.match(manifest,/package="pt\.ruialexrib\.ikariamtracker"/);
- assert.match(manifest,/android:versionCode="6" android:versionName="0\.2\.3"/);
+ assert.match(manifest,/android:versionCode="7" android:versionName="0\.2\.4"/);
  assert.match(build,/-S android\/res/);
- assert.match(build,/IkariamTracker-0\.2\.3-/);
+ assert.match(build,/IkariamTracker-0\.2\.4-/);
  assert.match(read('res/mipmap-anydpi/ic_launcher.xml'),/<vector/);
  const adaptive=read('res/mipmap-anydpi-v26/ic_launcher.xml');
  assert.match(adaptive,/@color\/launcher_background/);

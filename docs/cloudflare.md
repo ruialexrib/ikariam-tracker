@@ -13,7 +13,7 @@ This guide is for a private test deployment. Never commit your own Worker addres
 
 ## Private clients
 
-Create the ignored configuration files. The URL is not the authentication credential, but is kept outside public source and injected as an exact allowlisted destination when building:
+Create the ignored configuration files. The URL is not the authentication credential, but is kept outside public source and injected only into the private browser extension as an exact allowlisted destination when building:
 
 ```dotenv
 # secrets/cloud.env (browser extension builds)
@@ -23,10 +23,9 @@ TRACKER_API_URL=https://your-worker.example.invalid
 ```dotenv
 # secrets/local.env (Docker and local development)
 DEV_TOKEN=replace-with-a-random-local-token
-TRACKER_API_URL=https://your-worker.example.invalid
 ```
 
-Never use the example token or host in a live deployment. A token entered in the clients is stored locally (Android encrypts it with Android Keystore). No token is injected into the compiled package. The standalone Worker artifact contains no deployment credentials.
+Never use the example token or host in a live deployment. Android cloud packages contain no deployment address; enter the HTTPS address of your own Worker and `ANDROID_TOKEN` in the app. The address and encrypted read-only credential are stored locally as one configuration and a changed address requires a freshly entered credential. No token is injected into a compiled package. The standalone Worker artifact contains no deployment credentials.
 
 ## API contract
 

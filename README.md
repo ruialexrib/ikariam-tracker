@@ -6,7 +6,7 @@
 
 ### A private dashboard for tracking your own Ikariam accounts.
 
-![Android 0.2.3](https://img.shields.io/badge/Android-v0.2.3-16835f?logo=android&logoColor=white)
+![Android 0.2.4](https://img.shields.io/badge/Android-v0.2.4-16835f?logo=android&logoColor=white)
 ![Extension 0.2.5](https://img.shields.io/badge/Extension-v0.2.5-16835f)
 ![Android 8 or later](https://img.shields.io/badge/Android-8%2B-16835f?logo=android&logoColor=white)
 ![Cloudflare D1](https://img.shields.io/badge/Cloudflare-D1-F38020?logo=cloudflare&logoColor=white)
@@ -48,9 +48,9 @@ Build the clients for your own private API; no public APK or browser-store relea
 
 3. Load `apps/extension/dist/chrome` as an unpacked extension in Chrome or Opera. In Firefox, load `apps/extension/dist/firefox/manifest.json` through `about:debugging#/runtime/this-firefox`.
 4. In **Settings**, enter your own Worker URL and private extension token. Under **Manage accounts**, configure each account and explicitly enable collection.
-5. [Build the Android APK](#build-the-android-app) and sign in using a separate read-only token. Open the dashboard and select **View progress** for an account.
+5. [Build the Android APK](#build-the-android-app) or install the signed release when available. Enter your own HTTPS Worker address and a separate read-only token in the app. Open the dashboard and select **View progress** for an account.
 
-The desktop dashboard is intended for local development. Private cloud builds allow only the HTTPS API address configured at build time; credentials are entered at runtime and are never embedded in the packages.
+The desktop dashboard is intended for local development. Extension cloud builds authorize only the HTTPS API address configured at build time. The Android APK is generic: its user selects their own HTTPS Worker at runtime. Credentials are entered at runtime and are never embedded in the packages.
 
 ## Set up a private server on Cloudflare
 
@@ -63,7 +63,7 @@ One person sets up the Worker and database for their own accounts.
 2. **Create a Worker.** Add a D1 binding named `DB` connected to your database.
 3. **Configure secrets.** Set independent, randomly generated `EXTENSION_TOKEN` and `ANDROID_TOKEN` secrets. Optionally add a separate `DASHBOARD_TOKEN`. Do not reuse tokens or use a development token in the cloud. The older shared `TRACKER_TOKEN` is supported for legacy private installations; do not set it in new deployments.
 4. **Build the Worker.** Run `node scripts/build-worker.mjs`, then use `apps/api/dist/cloud/worker.js` in your private Worker's code editor. This build command does not deploy anything.
-5. **Configure the clients.** Create the ignored configuration files in `secrets/`. Set `TRACKER_API_URL` to your own HTTPS Worker address in `secrets/cloud.env` for extension builds and `secrets/local.env` for Android Docker builds.
+5. **Configure the clients.** Create the ignored configuration files in `secrets/`. Set `TRACKER_API_URL` to your own HTTPS Worker address in `secrets/cloud.env` for extension builds. In Android, enter the address and the read-only credential in the app; do not include either in its build.
 6. **Enable the experimental live adapter only if appropriate.** The server must have `PASSIVE_COLLECTION=true` to accept live passive observations. Leave it disabled when testing with fictional data.
 
 [Server setup and API](docs/cloudflare.md) · [Collection limits](docs/collecte.md) · [Security notes](SECURITY.md)
@@ -95,13 +95,13 @@ docker compose --env-file secrets/local.env down
 
 ## Build the Android app
 
-Set `TRACKER_API_URL` in your ignored `secrets/local.env` to the exact HTTPS address of your private Worker.
+The cloud APK is built without a Worker address or token. Each user enters their own HTTPS Worker address and read-only credential in the app's settings. Only the explicitly saved destination receives that credential; changing it requires entering a new credential. Plain HTTP is unavailable in cloud builds.
 
 ```sh
 docker compose --env-file secrets/local.env --profile android run --rm --build android cloud
 ```
 
-The test APK is written to `android/build/IkariamTracker-0.2.3-cloud.apk`. Use the same private signing key to update an existing installation. For emulator testing, replace `cloud` with `local` and use the local API at `http://10.0.2.3:8787`.
+The test APK is written to `android/build/IkariamTracker-0.2.4-cloud.apk`. Use the same private signing key to update an existing installation. For emulator testing, replace `cloud` with `local` and use the local API at `http://10.0.2.2:8787`.
 
 The default build uses a private debug signing key. Do not distribute debug APKs or the debug key. For a distribution build, place a dedicated PKCS12 keystore (alias `ikariam-release`) at `secrets/android-signing/release.p12` and its matching store/key password in `secrets/android-signing/release.pass`. Keep the signing material private and back it up securely. The build will fail if either file is missing; it never creates or replaces the release key.
 
@@ -109,15 +109,15 @@ The default build uses a private debug signing key. Do not distribute debug APKs
 docker compose --env-file secrets/local.env --profile android run --rm --build android cloud release
 ```
 
-The signed distribution APK is written separately to `android/build/release/IkariamTracker-0.2.3-cloud.apk` and its signature is verified by the build. A debug-signed installation cannot be upgraded directly using a different release certificate. Before switching, preserve any required settings; install the release-signed baseline manually and retain the same release key for subsequent versions. Account history is stored in the private API, not the APK.
+The signed generic distribution APK is written separately to `android/build/release/IkariamTracker-0.2.4-cloud.apk` and its signature is verified by the build. Do not distribute older installation-specific APKs. A debug-signed installation cannot be upgraded directly using a different release certificate. Before switching, preserve any required settings; install the release-signed baseline manually and retain the same release key for subsequent versions. Account history is stored in the private API, not the APK.
 
 ### Private Android updates
 
-Install 0.2.3 manually once. A configured app checks for newer stable Android releases in the background on launch. Use **Sobre → Verificar atualizações** to retry. The app asks before downloading, verifies size, SHA-256, application ID, version name, increasing version code and the signing certificate, then hands off to the Android installer. Declining an update or a failed check leaves the dashboard usable.
+Install the generic 0.2.4 release manually once. A configured app checks for newer stable Android releases in the background on launch. Use **Sobre → Verificar atualizações** to retry. The app asks before downloading, verifies size, SHA-256, application ID, version name, increasing version code and the signing certificate, then hands off to the Android installer. Declining an update or a failed check leaves the dashboard usable.
 
 1. [Enable the private update routes](docs/cloudflare.md#private-android-updates) on the Worker. Use the Android read-only credential in the app.
-2. For each new version, increase both manifest versions and update the APK filename in the build script. Keep the same signing certificate, application ID and configured API origin. Use a distribution build. Never distribute the test key or debug APK.
-3. In the private repository, publish a stable release tagged `android-vX.Y.Z` with the signed asset `IkariamTracker-X.Y.Z-cloud.apk` and GitHub's SHA-256 digest. The Worker checks the 100 most recent release records and selects the highest eligible numeric version. Drafts, pre-releases, browser releases and local APKs are ignored.
+2. For each new version, increase both manifest versions and update the APK filename in the build script. Keep the same signing certificate and application ID. Use a generic distribution build; never distribute the test key, debug APK or an installation-specific APK.
+3. Publish a stable release tagged `android-vX.Y.Z` with the signed generic asset `IkariamTracker-X.Y.Z-cloud.apk` and GitHub's SHA-256 digest. The Worker checks the 100 most recent release records and selects the highest eligible numeric version. Drafts, pre-releases, browser releases and local APKs are ignored.
 
 To verify on a test device, install the baseline, configure the test Worker, then provide a higher signed version. Check cancellation, refusal of installation permission, manual retry, confirmation and preservation of settings. Repeat with an unrelated signing certificate and verify rejection. No release is created by the tests.
 
