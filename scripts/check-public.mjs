@@ -53,7 +53,7 @@ for(const name of files){
 }
 let historyChecked=false;
 if(gitAvailable){
- const ignored=git(['check-ignore','--no-index','-z','--','secrets/cloud.env','secrets/local.env','secrets/imports/conta.html','secrets/android-signing/debug.jks','android/build/test.apk','apps/api/.dev.vars','apps/api/dist/worker.js','apps/api/wrangler.cloud.local.toml']);
+ const ignored=git(['check-ignore','--no-index','-z','--stdin'],['secrets/cloud.env','secrets/local.env','secrets/imports/conta.html','secrets/android-signing/debug.jks','android/build/test.apk','apps/api/.dev.vars','apps/api/dist/worker.js','apps/api/wrangler.cloud.local.toml'].join('\0')+'\0');
  if(ignored.status!==0||ignored.stdout.split('\0').filter(Boolean).length!==8)findings.push('One or more required private/generated paths are not ignored.');
  for(const name of tracked){
   if(isPrivate(name))continue;
