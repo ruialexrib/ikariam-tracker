@@ -12,6 +12,8 @@ const isPrivate=name=>{
  || /\.(?:local\.toml|pem|key|p12|pfx|keystore|jks|apk|aab|idsig|sqlite[^/]*|db(?:-wal|-shm)?|har|zip|log)$/i.test(base);
 };
 const known=new Set();
+const signingPassword=(await readFile(join(root,'secrets/android-signing/release.pass'),'utf8').catch(()=> '')).trim();
+if(signingPassword.length>=8)known.add(signingPassword);
 for(const name of ['secrets/cloud.env','secrets/local.env']){
  const content=await readFile(join(root,name),'utf8').catch(()=> '');
  for(const line of content.split(/\r?\n/)){
@@ -53,8 +55,9 @@ for(const name of files){
 }
 let historyChecked=false;
 if(gitAvailable){
- const ignored=git(['check-ignore','--no-index','-z','--','secrets/cloud.env','secrets/local.env','secrets/imports/conta.html','secrets/android-signing/debug.jks','android/build/test.apk','apps/api/.dev.vars','apps/api/dist/worker.js','apps/api/wrangler.cloud.local.toml']);
- if(ignored.status!==0||ignored.stdout.split('\0').filter(Boolean).length!==8)findings.push('One or more required private/generated paths are not ignored.');
+ const privatePaths=['secrets/cloud.env','secrets/local.env','secrets/imports/conta.html','secrets/android-signing/debug.jks','secrets/android-signing/release.p12','secrets/android-signing/release.pass','android/build/test.apk','apps/api/.dev.vars','apps/api/dist/worker.js','apps/api/wrangler.cloud.local.toml'];
+ const ignored=git(['check-ignore','--no-index','-z','--stdin'],privatePaths.join('\0')+'\0');
+ if(ignored.status!==0||ignored.stdout.split('\0').filter(Boolean).length!==privatePaths.length)findings.push('One or more required private/generated paths are not ignored.');
  for(const name of tracked){
   if(isPrivate(name))continue;
   const staged=git(['show',':'+name]);if(staged.status===0&&leaks(staged.stdout))findings.push(name+' (sensitive material in Git index)');

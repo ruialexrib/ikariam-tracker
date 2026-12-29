@@ -2,6 +2,20 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const read=(path:string)=>readFileSync(new URL('../android/'+path,import.meta.url),'utf8');
+test('Android shell script retains Linux line endings on Windows',()=>{
+ assert.ok(!read('build.sh').includes('\r'));
+ const attributes=readFileSync(new URL('../.gitattributes',import.meta.url),'utf8');
+ assert.match(attributes,/^\*\.sh text eol=lf$/m);
+});
+test('release signing is opt-in and separate from debug artifacts',()=>{
+ const build=read('build.sh');
+ assert.match(build,/signing=\$\{2:-debug\}/);
+ assert.match(build,/\[\[ "\$mode" != cloud \|\| ! -s \/signing\/release\.p12 \|\| ! -s \/signing\/release\.pass \]\]/);
+ assert.match(build,/\/output\/release\/IkariamTracker-/);
+ assert.match(build,/--ks \/signing\/release\.p12 --ks-type PKCS12 --ks-key-alias ikariam-release/);
+ assert.match(build,/--ks-pass env:ANDROID_SIGNING_PASSWORD --key-pass env:ANDROID_SIGNING_PASSWORD/);
+ assert.match(build,/apksigner" verify "\$output"/);
+});
 test('ícone Android: manifesto, recursos adaptativos e pacote de atualização coerentes',()=>{
  const manifest=read('AndroidManifest.xml'), build=read('build.sh');
  assert.match(manifest,/android:icon="@mipmap\/ic_launcher"/);
