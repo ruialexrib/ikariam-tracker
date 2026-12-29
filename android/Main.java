@@ -25,6 +25,14 @@ public final class Main extends Activity {
  static final String[] METRICS={"total","generals","scientists","rank"}, LABELS={"Total","Generais","Cientistas","Posição"};
  final ExecutorService executor=Executors.newSingleThreadExecutor();
  TrackerStore store;
+ final Updates updates=new Updates(this);
+ void note(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+ @Override protected void onSaveInstanceState(Bundle out){updates.save(out);super.onSaveInstanceState(out);}
+ @Override protected void onPause(){updates.pause();super.onPause();}
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request==Updates.PERMISSION)updates.permissionResult();
+ }
  LinearLayout root,content,body,historyBody,historyCard,splash;
  FrameLayout shell;
  TextView connection,heading,launchStatus;
@@ -77,10 +85,13 @@ public final class Main extends Activity {
   LinearLayout top=row();heading=bold("Visão geral",25,INK);top.addView(heading,new LinearLayout.LayoutParams(0,-2,1));top.addView(button("Atualizar",this::refresh,true,"refresh"));content.addView(top);
   connection=text("",12,MUTED);content.addView(connection);space(content,12);
   body=vertical();content.addView(body);renderOverview();
+  updates.restore(b);
+  if(!store.address().isEmpty())updates.start();
+  if(b!=null)updates.ready();
   if(b==null)showSplash();else if(store.address().isEmpty())settings();
  }
- @Override protected void onResume(){super.onResume();if(store!=null&&!store.address().isEmpty())refresh();}
- @Override protected void onDestroy(){generation++;executor.shutdownNow();super.onDestroy();}
+ @Override protected void onResume(){super.onResume();updates.resume();if(store!=null&&!store.address().isEmpty())refresh();}
+ @Override protected void onDestroy(){updates.close();generation++;executor.shutdownNow();super.onDestroy();}
  void showSplash(){
   final int jade=0xff34d399;
   boolean small=getResources().getConfiguration().screenHeightDp<480;
@@ -103,7 +114,7 @@ public final class Main extends Activity {
   // Match the short branded introduction, then leave any slow API work to the dashboard.
   shell.postDelayed(()->{
    if(isDestroyed()||isFinishing()||splash==null)return;
-   shell.removeView(splash);splash=null;launchStatus=null;root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
+   shell.removeView(splash);splash=null;updates.ready();launchStatus=null;root.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
    if(store.address().isEmpty())settings();
   },2000);
  }
@@ -124,6 +135,7 @@ public final class Main extends Activity {
    .setIcon(getApplicationInfo().icon)
    .setMessage("Desenvolvido por Rui Ribeiro\nGitHub · @ruialexrib")
    .setPositiveButton("Fechar",null)
+   .setNegativeButton("Verificar atualizações",(d,i)->updates.check(true))
    .setNeutralButton("GitHub",(d,i)->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse("https://github.com/ruialexrib")));}catch(Exception e){Toast.makeText(this,"github.com/ruialexrib",Toast.LENGTH_LONG).show();}})
    .create();
   dialog.setOnShowListener(v->{setButtonIcon(dialog.getButton(AlertDialog.BUTTON_POSITIVE),"close",GREEN);setButtonIcon(dialog.getButton(AlertDialog.BUTTON_NEUTRAL),"link",GREEN);});
