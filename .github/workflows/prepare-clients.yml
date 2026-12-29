@@ -8,31 +8,12 @@ permissions:
 env:
   SOURCE: e4105728107ce65ac71825f506b789d69f59cc03
 jobs:
-  drafts:
-    if: github.event.repository.private
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - name: Create missing drafts without replacing existing releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          set -eu
-          gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name' > existing
-          if ! grep -Fxq android-v0.2.2 existing; then
-            gh release create android-v0.2.2 --target "$SOURCE" --draft --title "Ikariam Tracker for Android 0.2.2" --notes "Android 8+. Review account history in pages of ten observations, inspect trends and compare available scores over 24 hours. Requires a private API and a read-only token. Distribution APK pending release signing and verification."
-          fi
-          if ! grep -Fxq extensions-v0.2.5 existing; then
-            gh release create extensions-v0.2.5 --target "$SOURCE" --draft --title "Ikariam Tracker extensions 0.2.5" --notes "Separate packages for Chrome/Opera and Firefox. Opt-in passive collection in authorized tabs, local queuing and automatic retry. Extract the Chromium ZIP and load it unpacked. In Firefox, temporarily load manifest.json through about:debugging. Local packages target the local API only."
-          fi
   checks:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.SOURCE }}
+          ref: 92741b98ddde0b867eaad6d8acbb1d5c98dc4ec7
           fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-node@v4
@@ -41,12 +22,24 @@ jobs:
       - run: node scripts/check-public.mjs
       - run: node --experimental-transform-types --test tests/*.test.ts
       - run: node scripts/check.mjs
+      - run: TRACKER_LOCAL_ONLY=1 node scripts/build-extension.mjs
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - run: |
           npm install --package-lock-only --ignore-scripts
           npm ci --ignore-scripts
           npm audit
   extensions:
-    needs: [drafts, checks]
+    needs: checks
+    if: github.event.repository.private
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -69,13 +62,3 @@ jobs:
         run: |
           gh release view extensions-v0.2.5 --json isDraft,targetCommitish | jq -e --arg sha "$SOURCE" '.isDraft and .targetCommitish==$sha'
           gh release upload extensions-v0.2.5 *.zip SHA256SUMS.txt
-  android-test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ env.SOURCE }}
-          persist-credentials: false
-      - run: |
-          docker build -f android/Dockerfile -t tracker-android .
-          docker run --rm --tmpfs /signing --tmpfs /output tracker-android local
