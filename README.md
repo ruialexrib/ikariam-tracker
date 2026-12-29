@@ -131,7 +131,7 @@ node scripts/build-worker.mjs
 node scripts/check-public.mjs
 ```
 
-Use `npm run test:d1` for the running local D1 instance. The dependency-free Node tests use SQLite with the actual SQL migrations, not the Wrangler runtime. A package lock and a full dependency audit are still required. On a machine with npm, run `npm install --package-lock-only --ignore-scripts`, `npm ci`, and `npm audit`, then review the lockfile and findings before publication.
+Use `npm run test:d1` for the running local D1 instance. The dependency-free Node tests use SQLite with the actual SQL migrations, not the Wrangler runtime. Install the pinned dependency tree with `npm ci` and run `npm audit` before each release. Review lockfile changes and findings when dependencies are updated.
 
 | Directory | Purpose |
 | --- | --- |

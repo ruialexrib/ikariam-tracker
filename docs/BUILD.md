@@ -4,10 +4,9 @@
 
 Install Node.js 24 and Docker. Create an ignored `secrets/local.env` based on `.env.example`, with a strong development token. The Compose ports are bound to loopback. Run the local demo as described in the README.
 
-For npm dependencies, generate the package lock and review the audit:
+Install the committed dependency lockfile and review the audit:
 
 ```sh
-npm install --package-lock-only --ignore-scripts
 npm ci
 npm audit
 npm run typecheck
@@ -15,7 +14,7 @@ npm run lint
 npm run build
 ```
 
-The Dockerfile uses `npm ci` when a lock exists. If npm is not available on the host, you may use the API build container; copy only a reviewed lockfile back into the repository. Never run a blind forced audit fix. The direct dependency versions have been moved to known patched versions, but transitive resolution and audit are not yet verified.
+The Dockerfile uses `npm ci` with the committed lockfile. If npm is not available on the host, use the API build container or the GitHub Actions dependency checks. When dependencies change, regenerate the lockfile with `npm install --package-lock-only --ignore-scripts`, review the diff and run the complete checks again. Never run a blind forced audit fix.
 
 ## Test commands
 

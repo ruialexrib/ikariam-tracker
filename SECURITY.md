@@ -18,7 +18,7 @@ The preflight is a targeted local check, not a complete security scanner, penetr
 - Treat extension local storage as private to the browser profile; it is not equivalent to a hardware-backed secret vault. Android uses Android Keystore encryption.
 - Local demo credentials must not be used in the cloud. Only the exact private HTTPS API URL is allowed in cloud clients. Never expose the local development services publicly.
 - The private live adapter must be explicitly enabled and is not authorized by Gameforge. It never silently navigates the game. Only data already visible in a configured own account is collected.
-- The updated direct dependency versions address known advisories, including [Wrangler](https://github.com/advisories/GHSA-36p8-mvp6-cv38), [Hono](https://github.com/advisories/GHSA-f23p-vx2j-j53r) and [Vite](https://github.com/advisories/GHSA-9jrq-w75r-8gcw). Full lockfile resolution and transitive auditing remain pending.
+- The updated pinned direct dependencies and their resolved transitive dependencies passed `npm audit` in GitHub Actions. The committed lockfile is the exact audited dependency tree. Review future dependency changes and run the full audit before publishing each release.
 
 ## Reporting security issues
 
