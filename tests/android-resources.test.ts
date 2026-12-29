@@ -25,20 +25,32 @@ test('public Android builds contain no configured Worker origin and use paired c
  assert.match(store,/setInstanceFollowRedirects\(false\)/);
  assert.match(updates,/source=app\.store\.credentials\(\)/);
  assert.match(updates,/setInstanceFollowRedirects\(false\)/);
- assert.match(main,/generation\+\+;busy=false;updates\.close\(\);\s*try\{store\.configure/);
+ assert.match(main,/generation\+\+;setBusy\(false\);updates\.close\(\);\s*try\{store\.configure/);
  assert.match(main,/updates=new Updates\(this\);updates\.ready\(\);updates\.resume\(\);updates\.start\(\)/);
  assert.match(main,/store\.get\(route\+"\?limit=50",session\)/);
  const compose=readFileSync(new URL('../compose.yaml',import.meta.url),'utf8');
  assert.doesNotMatch(compose,/TRACKER_API_URL/);
+});
+test('Android pages refresh by pulling instead of a top refresh button',()=>{
+ const main=read('Main.java'),layout=read('PullRefreshLayout.java');
+ assert.doesNotMatch(main,/button\("Atualizar",this::refresh/);
+ assert.match(main,/new PullRefreshLayout\(this,scroll,\(\)->\{if\(busy\)return false;refresh\(\);return busy;\}\)/);
+ assert.match(main,/pullRefresh\.setBusy\(loading\)/);
+ assert.match(layout,/!scroll\.canScrollVertically\(-1\)/);
+ assert.match(layout,/gesture\.release\(\)/);
+ assert.match(layout,/if\(busy\|\|refreshing\)return false/);
+ assert.match(layout,/performAccessibilityAction/);
+ assert.match(layout,/"Larga para atualizar"/);
+ assert.match(read('res/values/ids.xml'),/name="pull_refresh_action"/);
 });
 test('ícone Android: manifesto, recursos adaptativos e pacote de atualização coerentes',()=>{
  const manifest=read('AndroidManifest.xml'), build=read('build.sh');
  assert.match(manifest,/android:icon="@mipmap\/ic_launcher"/);
  assert.match(manifest,/android:roundIcon="@mipmap\/ic_launcher"/);
  assert.match(manifest,/package="pt\.ruialexrib\.ikariamtracker"/);
- assert.match(manifest,/android:versionCode="7" android:versionName="0\.2\.4"/);
+ assert.match(manifest,/android:versionCode="8" android:versionName="0\.2\.5"/);
  assert.match(build,/-S android\/res/);
- assert.match(build,/IkariamTracker-0\.2\.4-/);
+ assert.match(build,/IkariamTracker-0\.2\.5-/);
  assert.match(read('res/mipmap-anydpi/ic_launcher.xml'),/<vector/);
  const adaptive=read('res/mipmap-anydpi-v26/ic_launcher.xml');
  assert.match(adaptive,/@color\/launcher_background/);
@@ -52,7 +64,7 @@ test('ícone Android: manifesto, recursos adaptativos e pacote de atualização 
 
 test('Android: ícones para ações, Splash e Sobre com versão instalada e créditos',()=>{
  const main=read('Main.java');
- for(const icon of ['menu','settings','refresh','chart','back','previous','next','check','close','info','link']){
+ for(const icon of ['menu','settings','chart','back','previous','next','check','close','info','link']){
   assert.match(read('res/drawable/ic_action_'+icon+'.xml'),/<vector/);
   assert.ok(main.includes('"'+icon+'"'),icon);
  }

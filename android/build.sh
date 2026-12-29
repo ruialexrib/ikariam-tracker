@@ -30,10 +30,10 @@ zip -qj "$work/temp.apk" "$work/classes.dex"
 "$B/zipalign" -f 4 "$work/temp.apk" "$work/aligned.apk"
 if [[ "$signing" == release ]]; then
   mkdir -p /output/release
-  output="/output/release/IkariamTracker-0.2.4-$mode.apk"
+  output="/output/release/IkariamTracker-0.2.5-$mode.apk"
   ANDROID_SIGNING_PASSWORD="$(cat /signing/release.pass)" "$B/apksigner" sign --ks /signing/release.p12 --ks-type PKCS12 --ks-key-alias ikariam-release --ks-pass env:ANDROID_SIGNING_PASSWORD --key-pass env:ANDROID_SIGNING_PASSWORD --out "$output" "$work/aligned.apk"
 else
-  output="/output/IkariamTracker-0.2.4-$mode.apk"
+  output="/output/IkariamTracker-0.2.5-$mode.apk"
   if [[ ! -f /signing/debug.jks ]]; then keytool -genkeypair -keystore /signing/debug.jks -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 3650 -dname "CN=Android Debug,O=Local,C=PT"; fi
   "$B/apksigner" sign --ks /signing/debug.jks --ks-pass pass:android --key-pass pass:android --out "$output" "$work/aligned.apk"
 fi
