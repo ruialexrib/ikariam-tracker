@@ -1,3 +1,5 @@
+import type {Scores} from '../../../packages/shared/src/index.ts';
+
 /** Seletor confirmado no DOM da página de cidade fornecida pelo utilizador, 28/12/2026.
  * Este seletor lê exclusivamente o nome visível na barra da conta.
  */
@@ -10,7 +12,7 @@ export function readOwnName(root:Document):string{
  return name;
 }
 
-export type OwnScores=Partial<Record<'total'|'generals'|'scientists'|'rank',number>>;
+export type OwnScores=Scores;
 export type OwnReading={displayName:string;playerId?:string;scores:OwnScores};
 function unique(root:ParentNode,selector:string):Element{
  const nodes=root.querySelectorAll(selector);if(nodes.length!==1)throw Error('Pontuação própria ausente ou ambígua');return nodes[0];
@@ -22,8 +24,59 @@ export function exactPoints(input:string):number{
  const s=input.trim();if(!/^(?:\d+|\d{1,3}(?:\.\d{3})+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)$/.test(s))throw Error('Pontuação não exata');
  const n=Number(s.replace(/[. \u00a0\u202f]/g,''));if(!Number.isSafeInteger(n))throw Error('Pontuação fora do intervalo');return n;
 }
+// The own finances view exposes a detailed balance attached to the visible
+// "Quantidade de ouro" cell. It includes cents, unlike the stored whole units.
+export function wholeGold(input:string):number{
+ const parts=input.trim().split(',');
+ if(parts.length>2||(parts.length===2&&!/^\d{2}$/.test(parts[1])))throw Error('Valor de ouro não exato');
+ const whole=exactPoints(parts[0]);
+ const value=whole+(parts.length===2&&Number(parts[1])>=50?1:0);
+ if(!Number.isSafeInteger(value))throw Error('Ouro fora do intervalo');
+ return value;
+}
+function financePanel(root:Document):Element|undefined{
+ const panels=root.querySelectorAll('#finances_c #finances');
+ return panels.length===1&&visible(root,panels[0])?panels[0]:undefined;
+}
+export function goldDetailsVisible(root:Document):boolean{return financePanel(root)!==undefined}
+export function readFinanceGold(root:Document):number|undefined{
+ const panel=financePanel(root);if(!panel)return undefined;
+ const rows=[...panel.querySelectorAll('table.table01.border.left tr')].filter(row=>{
+  const labels=row.querySelectorAll('td.sigma');
+  return labels.length===1&&visible(root,row)&&visible(root,labels[0])&&labels[0].textContent?.trim()==='Quantidade de ouro';
+ });
+ if(rows.length!==1)return undefined;
+ const cells=rows[0].querySelectorAll('td.nowrap.res');
+ if(cells.length!==1||!visible(root,cells[0]))return undefined;
+ // Like a score title, this is the exact tooltip text attached to the visible
+ // own balance, already in the DOM of the user-opened finances panel.
+ const details=cells[0].querySelectorAll(':scope > div.tooltip');
+ if(details.length!==1)return undefined;
+ try{return wholeGold(details[0].textContent??'')}catch{return undefined}
+}
+// Confirmed against the user's own city page on 2026-12-29. Only the global
+// account header is read; the available ship counts are deliberately ignored.
+function readResources(root:Document):OwnScores{
+ const scores:OwnScores={};
+ const fields=[
+  ['trade_ships','#globalResources li.transporters #js_GlobalMenu_maxTransporters'],
+  ['freighters','#globalResources li.freighters #js_GlobalMenu_maxFreighters'],
+  ['ambrosia','#GF_toolbar #headlineAmbrosia'],
+  ['gold','#globalResources li.gold #js_GlobalMenu_gold']
+ ] as const;
+ for(const [metric,selector] of fields){
+  const nodes=root.querySelectorAll(selector);
+  if(nodes.length!==1||!visible(root,nodes[0]))continue;
+  try{scores[metric]=exactPoints(nodes[0].textContent??'')}catch{/* missing or abbreviated values are not measurements */}
+ }
+ // The header can abbreviate gold; the exact tooltip is read only when visible.
+ const exact=root.querySelectorAll('#globalResources li.gold #js_GlobalMenu_gold_tooltip #js_GlobalMenu_gold_Total');
+ if(exact.length===1&&visible(root,exact[0]))try{scores.gold=exactPoints(exact[0].textContent??'')}catch{/* no exact value */}
+ const finance=readFinanceGold(root);if(finance!==undefined)scores.gold=finance;
+ return scores;
+}
 export function readOwnAccount(root:Document):OwnReading{
- const displayName=readOwnName(root);const scores:OwnScores={};
+ const displayName=readOwnName(root);const scores:OwnScores=readResources(root);
  const panels=root.querySelectorAll('#highscore');if(!panels.length)return {displayName,scores};
  if(panels.length!==1)throw Error('Classificação ambígua');
  const panel=panels[0];if(!visible(root,panel))return {displayName,scores};

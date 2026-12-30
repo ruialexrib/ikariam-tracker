@@ -1,13 +1,15 @@
 import {metrics,utc,validateObservation,type Account,type Summary,type HistoryRow,type Measurement} from '../../../packages/shared/src/index.ts';
 type Value = string|number|null;
 export interface Statement {bind(...values:Value[]):Statement; first<T>():Promise<T|null>; all<T>():Promise<{results:T[]}>}
-export interface Database {prepare(sql:string):Statement; batch(statements:Statement[]):Promise<{meta:{changes:number}}[]>}
+export interface Database {prepare(sql:string):Statement; batch(statements:Statement[]):Promise<{meta:{changes:number};results?:unknown[]}[]>}
 export type Env = {DB:Database; GITHUB_RELEASES_TOKEN?:string; DEV_TOKEN?:string; TRACKER_TOKEN?:string; EXTENSION_TOKEN?:string; ANDROID_TOKEN?:string; DASHBOARD_TOKEN?:string; DASHBOARD_ORIGIN?:string; PASSIVE_FIXTURES?:string; PASSIVE_COLLECTION?:string};
 type AccountRow = Account & {id:string};
 const json=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
-const error=(message:string,status:number)=>json({error:message},status);
+const error=(message:string,status:number,diagnostic?:string)=>{const response=json({error:message},status);if(diagnostic)response.headers.set('X-Tracker-Diagnostic',diagnostic);return response};
+class DiagnosticFailure extends Error{constructor(readonly code:string){super(code)}}
+async function dbStep<T>(code:string,work:()=>Promise<T>):Promise<T>{try{return await work()}catch{throw new DiagnosticFailure(code)}}
 const query=(db:Database,sql:string,...args:Value[])=>db.prepare(sql).bind(...args);
-const selectMetrics='s.total,s.generals,s.scientists,s.rank';
+const selectMetrics=metrics.map(m=>'s.'+m).join(',');
 const MAX_OBSERVATION_BYTES=16*1024;
 class TooLarge extends Error{}
 async function readObservationJson(req:Request):Promise<unknown>{
@@ -27,9 +29,9 @@ async function write(req:Request,db:Database,allowFixture=false,allowPassive=fal
  query(db,`INSERT INTO observations(event_id,account_id,kind,source,observed_at,received_at,payload)
  SELECT ?,id,?,?,?,?,? FROM accounts WHERE community=? AND server_id=? AND player_id=?
  ON CONFLICT(event_id) DO NOTHING`,o.event_id,o.kind,o.source,o.observed_at,now,payload,a.community,a.server_id,a.player_id),
- query(db,`INSERT INTO scores(event_id,total,generals,scientists,rank)
- SELECT event_id,?,?,?,? FROM observations WHERE event_id=? AND payload=? AND ?=1
- ON CONFLICT(event_id) DO NOTHING`,o.scores.total??null,o.scores.generals??null,o.scores.scientists??null,o.scores.rank??null,o.event_id,payload,Object.keys(o.scores).length?1:0)
+ query(db,`INSERT INTO scores(event_id,${metrics.join(',')})
+ SELECT event_id,${metrics.map(()=>'?').join(',')} FROM observations WHERE event_id=? AND payload=? AND ?=1
+ ON CONFLICT(event_id) DO NOTHING`,...metrics.map(m=>o.scores[m]??null),o.event_id,payload,Object.keys(o.scores).length?1:0)
  ];
  const result=await db.batch(statements);
  const stored=await query(db,'SELECT account_id,payload,received_at FROM observations WHERE event_id=?',o.event_id).first<{account_id:string;payload:string;received_at:string}>();
@@ -37,19 +39,28 @@ async function write(req:Request,db:Database,allowFixture=false,allowPassive=fal
  return json({event_id:o.event_id,account_id:stored.account_id,received_at:stored.received_at},result[1].meta.changes===1?201:200);
 }
 async function summaries(db:Database):Promise<Response>{
- const accounts=(await query(db,'SELECT id,community,server_id,player_id,display_name FROM accounts ORDER BY display_name,community,server_id,player_id').all<AccountRow>()).results;
+ const accounts=await dbStep('accounts-list',async()=>(await query(db,'SELECT id,community,server_id,player_id,display_name FROM accounts ORDER BY display_name,community,server_id,player_id').all<AccountRow>()).results);
  const result:Summary[]=[];
  for(const a of accounts){
- const dates=await query(db,`SELECT MAX(observed_at) last_observation, MAX(CASE WHEN kind IN ('login_confirmed','account_seen') THEN observed_at END) last_access, MAX(CASE WHEN kind='login_confirmed' THEN observed_at END) last_login, MAX(received_at) last_sync FROM observations WHERE account_id=?`,a.id).first<Pick<Summary,'last_observation'|'last_access'|'last_login'|'last_sync'>>();
- const values={} as Summary['metrics'];
- for(const m of metrics){
- const base=`SELECT s.${m} value,o.observed_at FROM observations o JOIN scores s USING(event_id) WHERE o.account_id=? AND s.${m} IS NOT NULL`;
- const order=' ORDER BY o.observed_at DESC,o.event_id DESC LIMIT 1';
- const latest=await query(db,base+order,a.id).first<Measurement>();
- const reference=latest?await query(db,base+' AND o.observed_at<=?'+order,a.id,new Date(Date.parse(latest.observed_at)-86400000).toISOString()).first<Measurement>():null;
- values[m]={latest,reference,delta:latest&&reference?latest.value-reference.value:null};
- }
- result.push({...a,...dates!,metrics:values});
+  const dates=await dbStep('accounts-dates',()=>query(db,"SELECT MAX(observed_at) last_observation, MAX(CASE WHEN kind IN ('login_confirmed','account_seen') THEN observed_at END) last_access, MAX(CASE WHEN kind='login_confirmed' THEN observed_at END) last_login, MAX(received_at) last_sync FROM observations WHERE account_id=?",a.id).first<Pick<Summary,'last_observation'|'last_access'|'last_login'|'last_sync'>>());
+  // Keep the proven indexed, parameterized per-metric SQL. D1 batch groups the
+  // simple read statements into two round trips instead of a compound CTE.
+  const base=(m:typeof metrics[number])=>'SELECT s.'+m+' value,o.observed_at FROM observations o JOIN scores s USING(event_id) WHERE o.account_id=? AND s.'+m+' IS NOT NULL';
+  const order=' ORDER BY o.observed_at DESC,o.event_id DESC LIMIT 1';
+  const latestRows=await dbStep('accounts-latest',()=>db.batch(metrics.map(m=>query(db,base(m)+order,a.id))));
+  const readMeasurement=(row:{results?:unknown[]} | undefined):Measurement|null=>{
+   if(!row||!Array.isArray(row.results))throw new DiagnosticFailure('accounts-result');
+   return (row.results[0] as Measurement|undefined)??null;
+  };
+  const latest=latestRows.map(readMeasurement);
+  const referenceIndexes=metrics.map((_,i)=>i).filter(i=>latest[i]!==null);
+  const references=referenceIndexes.length?await dbStep('accounts-reference',()=>db.batch(referenceIndexes.map(i=>query(db,base(metrics[i])+' AND o.observed_at<=?'+order,a.id,new Date(Date.parse(latest[i]!.observed_at)-86400000).toISOString())))):[];
+  const values={} as Summary['metrics'];
+  for(let i=0;i<metrics.length;i++){
+   const refIndex=referenceIndexes.indexOf(i),l=latest[i]??null,r=refIndex<0?null:readMeasurement(references[refIndex]);
+   values[metrics[i]]={latest:l,reference:r,delta:l&&r?l.value-r.value:null};
+  }
+  result.push({...a,...dates!,metrics:values});
  }
  return json({accounts:result});
 }
@@ -71,6 +82,7 @@ async function history(db:Database,id:string,url:URL):Promise<Response>{
 }
 // Expose one validated APK, never arbitrary GitHub objects or signed redirect URLs.
 const releasesUrl='https://api.github.com/repos/ruialexrib/ikariam-tracker/releases';
+const publicDownloadsUrl='https://github.com/ruialexrib/ikariam-tracker/releases/download';
 type AndroidAsset={tag:string;name:string;id:number;size:number;digest:string};
 type Release={draft:boolean;prerelease:boolean;tag_name:string;assets:(AndroidAsset & {state:string})[]};
 
@@ -93,16 +105,26 @@ function newestAndroid(releases:Release[]):AndroidAsset|null{
  return latest;
 }
 
-async function androidUpdate(token:string,requested?:string):Promise<Response>{
- const headers={Authorization:'Bearer '+token,'User-Agent':'IkariamTracker-Updates'};
- const metadata=await fetch(releasesUrl+'?per_page=100',{
+async function androidUpdate(token:string|undefined,requested?:string):Promise<Response>{
+ const headers:Record<string,string>={'User-Agent':'IkariamTracker-Updates'};
+ if(token)headers.Authorization='Bearer '+token;
+ let metadata:Response;
+ try{metadata=await fetch(releasesUrl+'?per_page=100',{
   headers:{...headers,Accept:'application/vnd.github+json'},redirect:'manual'
- });
- if(metadata.status!==200)return error('Consulta indisponível',502);
- const asset=newestAndroid(await metadata.json() as Release[]);
+ });}catch{return error('Consulta indisponível',502,'github-network')}
+ if(metadata.status!==200){
+  const limited=metadata.status===429||((metadata.status===403||metadata.status===401)&&metadata.headers.get('X-RateLimit-Remaining')==='0');
+  return error('Consulta indisponível',502,limited?'github-rate-limit':'github-status-'+metadata.status);
+ }
+ let asset:AndroidAsset|null;
+ try{asset=newestAndroid(await metadata.json() as Release[])}catch{return error('Consulta indisponível',502,'github-metadata')}
+
  if(!requested)return asset?json(asset):new Response(null,{status:204,headers:{'Cache-Control':'no-store'}});
  if(!asset||requested!==String(asset.id))return error('Versão indisponível',404);
- let response=await fetch(releasesUrl+'/assets/'+asset.id,{
+ // Public releases do not need a repository credential. Use the fixed repository,
+ // validated tag and asset name rather than following an arbitrary metadata URL.
+ const downloadUrl=token?releasesUrl+'/assets/'+asset.id:publicDownloadsUrl+'/'+asset.tag+'/'+asset.name;
+ let response=await fetch(downloadUrl,{
   headers:{...headers,Accept:'application/octet-stream'},redirect:'manual'
  });
  if(response.status===302){
@@ -128,7 +150,6 @@ export async function handle(request:Request,env:Env):Promise<Response>{
  const update=/^\/api\/v1\/android\/update(?:\/([1-9]\d{0,15}))?$/.exec(url.pathname);
  if(update&&request.method==='GET'){
   if(!matches(env.ANDROID_TOKEN))return error('Acesso negado',403);
-  if(!env.GITHUB_RELEASES_TOKEN)return error('Atualizações não configuradas',503);
   return await androidUpdate(env.GITHUB_RELEASES_TOKEN,update[1]);
  }
  if(url.pathname==='/api/v1/observations'&&request.method==='POST'){if(readOnly)return cors(error('Credencial apenas de leitura',403));const allowFixture=env.PASSIVE_FIXTURES==='true'&&matches(env.DEV_TOKEN)&&local;return cors(await write(request,env.DB,allowFixture,env.PASSIVE_COLLECTION==='true'));}
@@ -136,6 +157,6 @@ export async function handle(request:Request,env:Env):Promise<Response>{
  const match=url.pathname.match(/^\/api\/v1\/accounts\/([^/]+)\/history$/);
  if(match&&request.method==='GET')return cors(await history(env.DB,match[1],url));
  return cors(error('Rota inexistente',404));
- }catch{return cors(error('Erro interno; tenta novamente',500))}
+ }catch(e){return cors(error('Erro interno; tenta novamente',500,e instanceof DiagnosticFailure?e.code:'internal'))}
 }
 

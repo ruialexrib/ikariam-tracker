@@ -1,4 +1,4 @@
-export const metrics = ['total','generals','scientists','rank'] as const;
+export const metrics = ['total','generals','scientists','rank','gold','trade_ships','freighters','ambrosia'] as const;
 export type Metric = typeof metrics[number];
 export type Scores = Partial<Record<Metric, number>>;
 export type Account = {community:string; server_id:string; player_id:string; display_name:string};
@@ -11,7 +11,7 @@ export type HistoryPage = {items:HistoryRow[]; next_cursor:string|null};
 export const API = 'http://127.0.0.1:8787/api/v1';
 export const CLOUD_API = 'https://tracker.example.invalid/api/v1';
 export function apiEndpoint(value:unknown):string {if(typeof value!=='string')throw Error('Endereço inválido');const v=value.trim().replace(/\/+$/,'');const normalized=v.endsWith('/api/v1')?v:v+'/api/v1';if(normalized!==API&&normalized!==CLOUD_API)throw Error('Endereço da API não autorizado');return normalized}
-export const metricLabels:Record<Metric,string> = {total:'Total',generals:'Generais',scientists:'Cientistas',rank:'Posição'};
+export const metricLabels:Record<Metric,string> = {total:'Total',generals:'Generais',scientists:'Cientistas',rank:'Posição',gold:'Ouro',trade_ships:'Navios mercantes (total)',freighters:'Cargueiros (total)',ambrosia:'Ambrósia'};
 export const kindLabels:Record<Kind,string> = {login_confirmed:'Início de sessão confirmado',account_seen:'Conta observada',score_only:'Apenas pontuação'};
 export function formatDate(value:string|null):string {return value ? new Intl.DateTimeFormat('pt-PT',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Lisbon'}).format(new Date(value)):'Desconhecido'}
 export function formatNumber(value:number):string {return new Intl.NumberFormat('pt-PT').format(value)}
@@ -35,8 +35,8 @@ export function validateObservation(input:unknown, now=Date.now()):Observation {
  const observed_at=utc(o.observed_at);
  if(Date.parse(observed_at)>now+60000||Date.parse(observed_at)<Date.UTC(2008,0,1))throw Error('Data fora do intervalo permitido');
  const raw=record(o.scores??{},metrics); const scores:Scores={};
- for(const k of metrics){const v=raw[k];if(v===undefined)continue;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<(k==='rank'?1:0))throw Error('Pontuação inválida: '+metricLabels[k]);scores[k]=v}
- if(o.kind==='score_only'&&!Object.keys(scores).length)throw Error('Introduz pelo menos uma pontuação');
+ for(const k of metrics){const v=raw[k];if(v===undefined)continue;if(typeof v!=='number'||!Number.isSafeInteger(v)||v<(k==='rank'?1:0))throw Error('Valor inválido: '+metricLabels[k]);scores[k]=v}
+ if(o.kind==='score_only'&&!Object.keys(scores).length)throw Error('Introduz pelo menos uma medição');
  return {event_id:o.event_id,account:{community:identifier(a.community),server_id:identifier(a.server_id),player_id:identifier(a.player_id),display_name},kind:o.kind,source:o.source,observed_at,scores};
 }
 export function parsePoints(text:string):number|undefined {

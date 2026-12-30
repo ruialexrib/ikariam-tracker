@@ -24,6 +24,6 @@ export function ownAccess(profiles:GameProfile[],host:string,visibleName:string,
  const account=resolveOwnAccount(profiles,host,visibleName);
  if(playerId!==undefined&&account.player_id!==playerId)throw Error('O ID da conta própria não corresponde ao perfil configurado');
  const observation=validateObservation({event_id:crypto.randomUUID(),account,kind:'account_seen',source:'passive',observed_at:now,scores});
- if(Object.keys(observation.scores).length&&!playerId)throw Error('Pontuação sem identificação estável da conta própria');
+ if((['total','generals','scientists','rank'] as const).some(m=>observation.scores[m]!==undefined)&&!playerId)throw Error('Pontuação sem identificação estável da conta própria');
  return observation;
 }
