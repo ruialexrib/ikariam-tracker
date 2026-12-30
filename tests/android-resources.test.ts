@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {metrics,metricLabels} from '../packages/shared/src/index.ts';
 const read=(path:string)=>readFileSync(new URL('../android/'+path,import.meta.url),'utf8');
 test('Android shell script retains Linux line endings on Windows',()=>{
  assert.ok(!read('build.sh').includes('\r'));
@@ -48,9 +49,9 @@ test('ícone Android: manifesto, recursos adaptativos e pacote de atualização 
  assert.match(manifest,/android:icon="@mipmap\/ic_launcher"/);
  assert.match(manifest,/android:roundIcon="@mipmap\/ic_launcher"/);
  assert.match(manifest,/package="pt\.ruialexrib\.ikariamtracker"/);
- assert.match(manifest,/android:versionCode="8" android:versionName="0\.2\.5"/);
+ assert.match(manifest,/android:versionCode="9" android:versionName="0\.2\.6"/);
  assert.match(build,/-S android\/res/);
- assert.match(build,/IkariamTracker-0\.2\.5-/);
+ assert.match(build,/IkariamTracker-0\.2\.6-/);
  assert.match(read('res/mipmap-anydpi/ic_launcher.xml'),/<vector/);
  const adaptive=read('res/mipmap-anydpi-v26/ic_launcher.xml');
  assert.match(adaptive,/@color\/launcher_background/);
@@ -77,4 +78,15 @@ test('Android: ícones para ações, Splash e Sobre com versão instalada e cré
  assert.match(main,/historyPager\.rows\(\)/);
  assert.match(read('HistoryPager.java'),/PAGE_SIZE=10/);
  assert.match(read('TrackerStore.java'),/limit=\(\?:10\|50\)/);
+});
+
+test('Android exposes all shared account metrics in the same order',()=>{
+ const main=read('Main.java');
+ const declaration=/METRICS=\{([^}]+)\}, LABELS=\{([^}]+)\}/.exec(main);
+ assert.ok(declaration);
+ const strings=(value:string)=>[...value.matchAll(/"([^"]+)"/g)].map(m=>m[1]);
+ assert.deepEqual(strings(declaration[1]),[...metrics]);
+ assert.deepEqual(strings(declaration[2]),metrics.map(m=>metricLabels[m]));
+ assert.match(main,/METRICS\[chosenMetric\]\.equals\("rank"\)/);
+ assert.match(main,/r\.isNull\(METRICS\[i\]\)/);
 });

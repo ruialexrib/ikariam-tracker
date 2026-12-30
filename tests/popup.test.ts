@@ -24,12 +24,13 @@ test('popup compacto mantém definições e registos fora do ecrã principal',as
  const assign=(key:string,value:unknown)=>{previous.set(key,Object.getOwnPropertyDescriptor(globalThis,key));globals[key]=value};
  assign('document',{getElementById:get,createElement:()=>new FakeElement()});
  assign('Option',FakeElement);
- assign('chrome',{runtime:{async sendMessage(m:{type:string}){return {ok:true,data:m.type==='state'?state:{accounts:[]}}}}});
+ assign('chrome',{runtime:{getManifest:()=>({version:'9.8.7'}),async sendMessage(m:{type:string}){return {ok:true,data:m.type==='state'?state:{accounts:[]}}}}});
  assign('setInterval',()=>0);
  try{
   await import('../apps/extension/src/popup.ts');
   await new Promise<void>(resolve=>setImmediate(resolve));
   assert.equal(get('homeView').hidden,false);assert.equal(get('settingsView').hidden,true);
+  assert.equal(get('extensionVersion').textContent,'Versão 9.8.7');assert.equal(get('extensionVersion').hidden,false);
   assert.equal(get('collectionState').textContent,'Recolha ativa');assert.equal(get('syncState').textContent,'Sincronizado');
   assert.equal(get('accountOverview').children.length,1);assert.equal(get('accountOverview').children[0].children[0].children[0].textContent,'Atena');
   assert.equal(get('advancedPanel').open,false);assert.equal(items.has('manualPanel'),false);assert.equal(items.has('form'),false);assert.doesNotMatch(html,/Registo manual/i);

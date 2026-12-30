@@ -2,7 +2,9 @@
 .tracker-popup { width: 340px; min-width: 300px; max-width: 100%; }
 .tracker-popup main { padding: 12px; }
 .tracker-popup .topbar { padding: 11px 12px; gap: 8px; }
-.tracker-popup .topbar strong { font-size: 15px; letter-spacing: 0; white-space: nowrap; flex: 1; }
+.tracker-popup .header-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.tracker-popup .header-title strong { font-size: 15px; letter-spacing: 0; white-space: nowrap; }
+.tracker-popup #extensionVersion { color: #c5ccda; font-size: 11px; line-height: 1.2; }
 .tracker-popup .mark { width: 30px; height: 30px; flex:0 0 30px; font-size: 13px; }
 .tracker-popup .header-button { padding: 7px 9px; font-size: 12px; font-weight: 650; color: #fff; background: #ffffff19; border: 1px solid #ffffff25; }
 .tracker-popup section, .tracker-popup details { margin: 0 0 10px; padding: 12px; border-radius: 12px; }

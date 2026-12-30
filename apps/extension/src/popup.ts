@@ -5,6 +5,7 @@ import {gameHost,gameProfile,type GameProfile} from './game-profile.ts';
 const el=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const input=(id:string)=>el<HTMLInputElement>(id);
 const status=el<HTMLElement>('status');
+el('extensionVersion').textContent='Versão '+ext.runtime.getManifest().version;
 let accounts:Summary[]=[];let initialized=false;let changingGame=false;
 async function message<T>(type:string,extra:Record<string,unknown>={}):Promise<T>{const r=await ext.runtime.sendMessage({type,...extra}) as {ok:boolean;data:T;error?:string};if(!r.ok)throw Error(r.error);return r.data}
 async function refreshAccounts(){try{const r=await message<{accounts:Summary[]}>('accounts');accounts=r.accounts}catch{/* estado local continua disponível */}}
@@ -53,7 +54,7 @@ function renderEntries(s:PopupState){
  if(!s.entries.length){const empty=document.createElement('li');empty.textContent='Sem registos locais.';list.append(empty);return}
  // Keep the latest 20, and all outstanding errors or pending events.
  const recent=[...s.entries].reverse();const displayed=recent.filter((e,i)=>i<20||e.status!=='synced');
- for(const e of displayed){const row=document.createElement('li');row.textContent=e.observation.account.display_name+' · '+({pending:'Pendente',synced:'Sincronizado',error:'Erro'}[e.status])+(e.message?' · '+e.message:'');const values=e.observation.scores??{};const detail=document.createElement('small');detail.className='metric-detail';detail.textContent=metrics.filter(m=>values[m]!==undefined).map(m=>metricLabels[m]+': '+formatNumber(values[m]!)).join(' · ')||'Acesso sem pontuação';row.append(detail);list.append(row)}
+ for(const e of displayed){const row=document.createElement('li');row.textContent=e.observation.account.display_name+' · '+({pending:'Pendente',synced:'Sincronizado',error:'Erro'}[e.status])+(e.message?' · '+e.message:'');const values=e.observation.scores??{};const detail=document.createElement('small');detail.className='metric-detail';detail.textContent=metrics.filter(m=>values[m]!==undefined).map(m=>metricLabels[m]+': '+formatNumber(values[m]!)).join(' · ')||'Acesso sem medições';row.append(detail);list.append(row)}
 }
 async function refresh(){try{
  const s=await message<PopupState>('state');lastState=s;
@@ -62,7 +63,7 @@ async function refresh(){try{
  if(!changingGame)input('gameEnabled').checked=!!s.gameEnabled;
  el('collectionDot').classList.toggle('active',!!s.gameEnabled);
  el('collectionState').textContent=s.gameEnabled?'Recolha ativa':'Recolha suspensa';
- const detail=!s.configured?'Falta configurar a credencial.':!(s.gameProfiles?.length)?'Adiciona uma conta para começar.':!s.gameEnabled?'':s.gameStatus==='Pontuação própria guardada na fila'||s.gameStatus.startsWith('Conta própria observada')?'':s.gameStatus;
+ const detail=!s.configured?'Falta configurar a credencial.':!(s.gameProfiles?.length)?'Adiciona uma conta para começar.':!s.gameEnabled?'':(s.gameStatus==='Medições próprias guardadas na fila'||s.gameStatus==='Pontuação própria guardada na fila')||s.gameStatus.startsWith('Conta própria observada')?'':s.gameStatus;
  el('gameStatus').textContent=detail;el('gameStatus').hidden=!detail;
  input('fixtureEnabled').checked=!!s.fixtureEnabled;el('fixtureStatus').textContent=s.fixtureEnabled?'Recolha fictícia ativa':'Recolha fictícia suspensa';
  el('configuration').textContent=s.configured?'Credencial configurada':'Credencial por configurar';

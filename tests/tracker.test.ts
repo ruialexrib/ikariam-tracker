@@ -1,10 +1,13 @@
 import {test} from 'node:test';
+import {readFileSync} from 'node:fs';
+import {DatabaseSync} from 'node:sqlite';
+import {readFixture} from '../apps/extension/src/fixture-parser.ts';
 import assert from 'node:assert/strict';
 import {handle} from '../apps/api/src/core.ts';
 import {localDatabase} from './sqlite-adapter.ts';
 import {API,CLOUD_API,apiEndpoint,parsePoints,validateObservation,type Observation,type Summary,type HistoryPage} from '../packages/shared/src/index.ts';
 import {gameProfile,resolveOwnAccount,gameHost} from '../apps/extension/src/game-profile.ts';
-import {readOwnName,readOwnAccount,exactPoints,categoryIsCurrent} from '../apps/extension/src/game-reader.ts';
+import {readOwnName,readOwnAccount,exactPoints,wholeGold,goldDetailsVisible,categoryIsCurrent} from '../apps/extension/src/game-reader.ts';
 import {attachOpenGameTabs} from '../apps/extension/src/game-tabs.ts';
 import {Queue,retryDelay,type State} from '../apps/extension/src/queue.ts';
 const account={community:'pt',server_id:'alfa',player_id:'42',display_name:'Atena'};
@@ -140,4 +143,110 @@ test('limite de corpo e credencial de desenvolvimento isolada do Worker remoto',
  assert.equal((await request('https://tracker.example.invalid','private-test',tooLarge)).status,413);
  assert.equal((await request('https://tracker.example.invalid','development-only',JSON.stringify(event()))).status,401);
  assert.equal((await DB.prepare('SELECT COUNT(*) n FROM observations').first<{n:number}>())?.n,0);
+});
+
+test('resource migration preserves pre-existing observations and initializes unknown values',()=>{
+ const db=new DatabaseSync(':memory:');
+ db.exec('PRAGMA foreign_keys=ON');
+ const migrations=new URL('../apps/api/migrations/',import.meta.url);
+ db.exec(readFileSync(new URL('0001_initial.sql',migrations),'utf8'));
+ db.prepare('INSERT INTO accounts VALUES (?,?,?,?,?,?)').run('account','pt','alfa','42','Atena',date(1));
+ db.prepare('INSERT INTO observations VALUES (?,?,?,?,?,?,?)').run('event','account','account_seen','manual',date(1),date(1),'{}');
+ db.prepare('INSERT INTO scores(event_id,total,generals) VALUES (?,?,?)').run('event',1000,0);
+ db.exec(readFileSync(new URL('0002_account_resources.sql',migrations),'utf8'));
+ const row=db.prepare('SELECT * FROM scores WHERE event_id=?').get('event');
+ assert.equal(row?.total,1000);assert.equal(row?.generals,0);
+ for(const key of ['gold','trade_ships','freighters','ambrosia'])assert.equal(row?.[key],null);
+ assert.throws(()=>db.prepare('UPDATE scores SET gold=-1').run());
+ db.close();
+});
+test('fictional DOM resources reach persistent queue, summaries and history without erasing metrics',async()=>{
+ const {env,accounts,request,DB}=setup();
+ const values:Record<string,string>={community:'pt',server_id:'fixture-alfa',player_id:'42',display_name:'Atena',gold:'1 234 567',trade_ships:'100',freighters:'15',ambrosia:'0'};
+ const el=(value:string)=>({textContent:value,closest:()=>null,getClientRects:()=>[1]});
+ const root={querySelectorAll:(selector:string)=>Object.entries(values).filter(([k])=>selector==='[data-tracker-field="'+k+'"]').map(([,v])=>el(v))};
+ const doc={querySelectorAll:()=>[root],defaultView:{getComputedStyle:()=>({visibility:'visible'})}} as unknown as Document;
+ const observation=readFixture(doc,date(1));
+ assert.deepEqual(observation.scores,{gold:1234567,trade_ships:100,freighters:15,ambrosia:0});
+ let state:State={endpoint:API,entries:[],lastSync:null,token:'test-only'};
+ const store={async load(){return structuredClone(state)},async save(s:State){state=structuredClone(s)}};
+ const queue=new Queue(store,(input,init)=>handle(new Request(input,init),{...env,PASSIVE_FIXTURES:'true'}));
+ await queue.configureFixture(true);assert.equal((await queue.enqueueFixture(observation)).accepted,true);
+ assert.equal((await queue.enqueueFixture({...observation,event_id:crypto.randomUUID()})).accepted,false);
+ await queue.flush();assert.equal(state.entries[0].status,'synced');
+ const a=(await accounts())[0];assert.equal(a.metrics.gold.latest?.value,1234567);assert.equal(a.metrics.trade_ships.latest?.value,100);assert.equal(a.metrics.freighters.latest?.value,15);assert.equal(a.metrics.ambrosia.latest?.value,0);
+ const next=event({account:observation.account,observed_at:date(2),scores:{gold:1234817,trade_ships:102,ambrosia:0}});
+ assert.equal((await request('/observations',next)).status,201);
+ assert.equal((await request('/observations',next)).status,200);
+ assert.equal((await request('/observations',{...next,scores:{gold:1}})).status,409);
+ const b=(await accounts())[0];assert.equal(b.metrics.gold.delta,250);assert.equal(b.metrics.trade_ships.delta,2);assert.equal(b.metrics.freighters.latest?.value,15);assert.equal(b.metrics.freighters.latest?.observed_at,date(1));assert.equal(b.metrics.ambrosia.delta,0);assert.equal(b.last_login,null);
+ const history=await (await request('/accounts/'+b.id+'/history')).json() as HistoryPage;
+ assert.equal(history.items.length,2);assert.equal(history.items[0].freighters,null);assert.equal(history.items[1].freighters,15);assert.equal(history.items[1].ambrosia,0);
+ for(const key of ['gold','trade_ships','freighters','ambrosia'])for(const val of [-1,1.5,'100',null,Number.MAX_SAFE_INTEGER+1]){
+  assert.equal((await request('/observations',{...event(),scores:{[key]:val}})).status,400);
+ }
+ assert.equal((await DB.prepare('SELECT COUNT(*) n FROM observations').first<{n:number}>())?.n,2);
+});
+
+test('own global resources use exact visible values and total ship counts only',async()=>{
+ const selectors={
+  name:'#GF_toolbar li.avatarName > a.noViewParameters',
+  gold:'#globalResources li.gold #js_GlobalMenu_gold',
+  exact:'#globalResources li.gold #js_GlobalMenu_gold_tooltip #js_GlobalMenu_gold_Total',
+  trade:'#globalResources li.transporters #js_GlobalMenu_maxTransporters',
+  freight:'#globalResources li.freighters #js_GlobalMenu_maxFreighters',
+  ambrosia:'#GF_toolbar #headlineAmbrosia'
+ };
+ const el=(textContent:string,hidden=false)=>({textContent,closest:()=>hidden?{}:null,getClientRects:()=>hidden?[]:[1]});
+ const nodes:Record<string,unknown[]>={[selectors.name]:[el('Atena')],[selectors.gold]:[el('1,23M')],[selectors.exact]:[el('1.234.567',true)],[selectors.trade]:[el('100')],[selectors.freight]:[el('15')],[selectors.ambrosia]:[el('0')]};
+ const doc={querySelectorAll:(s:string)=>nodes[s]??[],defaultView:{getComputedStyle:()=>({visibility:'visible'})}} as unknown as Document;
+ assert.deepEqual(readOwnAccount(doc).scores,{trade_ships:100,freighters:15,ambrosia:0});
+ nodes[selectors.exact]=[el('1.234.567')];
+ const reading=readOwnAccount(doc);assert.deepEqual(reading.scores,{trade_ships:100,freighters:15,ambrosia:0,gold:1234567});
+ nodes[selectors.exact]=[];nodes[selectors.gold]=[el('0')];assert.equal(readOwnAccount(doc).scores.gold,0);
+ nodes[selectors.trade]=[el('100'),el('200')];nodes[selectors.freight]=[el('15',true)];assert.equal(readOwnAccount(doc).scores.trade_ships,undefined);assert.equal(readOwnAccount(doc).scores.freighters,undefined);
+ nodes[selectors.name]=[el('Atena'),el('Outra')];assert.throws(()=>readOwnAccount(doc));
+ const profile=gameProfile({host:'s123-pt.ikariam.gameforge.com',player_id:'42',display_name:'Atena'});
+ const {DB}=setup();let state:State={endpoint:CLOUD_API,entries:[],lastSync:null,token:'writer'};
+ const store={async load(){return structuredClone(state)},async save(s:State){state=structuredClone(s)}};
+ const queue=new Queue(store,(input,init)=>handle(new Request(input,init),{DB,EXTENSION_TOKEN:'writer',PASSIVE_COLLECTION:'true'}));
+ await queue.addGameProfile(profile);await queue.configureGame(true);
+ assert.equal((await queue.enqueueGame(profile.host,'Outra',reading.scores)).accepted,false);
+ assert.equal((await queue.enqueueGame(profile.host,'Atena',reading.scores,'99')).accepted,false);
+ assert.equal((await queue.enqueueGame(profile.host,'Atena',{total:1,...reading.scores})).accepted,false);
+ assert.equal((await queue.enqueueGame(profile.host,reading.displayName,reading.scores,reading.playerId)).accepted,true);
+ await queue.flush();assert.equal(state.entries[0].status,'synced');
+ const a=(await (await handle(new Request(CLOUD_API+'/accounts',{headers:{Authorization:'Bearer writer'}}),{DB,EXTENSION_TOKEN:'writer'})).json() as {accounts:Summary[]}).accounts[0];
+ assert.equal(a.metrics.gold.latest?.value,1234567);assert.equal(a.metrics.trade_ships.latest?.value,100);assert.equal(a.metrics.freighters.latest?.value,15);assert.equal(a.metrics.ambrosia.latest?.value,0);assert.equal(a.last_login,null);
+});
+
+test('account summaries use simple D1 read batches and expose only a bounded diagnostic on query failure',async()=>{
+ const {DB,post,env}=setup();await post(event({scores:{gold:42,trade_ships:100}}));
+ let batches=0;
+ const readDB={prepare(sql:string){assert.doesNotMatch(sql,/WITH latest_|UNION ALL/);return DB.prepare(sql)},async batch(statements:Parameters<typeof DB.batch>[0]){batches++;return DB.batch(statements)}};
+ const req=()=>new Request('http://127.0.0.1:8787/api/v1/accounts',{headers:{Authorization:'Bearer test-only'}});
+ const ok=await handle(req(),{...env,DB:readDB});assert.equal(ok.status,200);assert.equal(batches,2);
+ const data=await ok.json() as {accounts:Summary[]};assert.equal(data.accounts[0].metrics.gold.latest?.value,42);
+ const brokenDB={...readDB,async batch(){throw Error('private D1 details')}};
+ const error=await handle(req(),{...env,DB:brokenDB});assert.equal(error.status,500);assert.equal(error.headers.get('X-Tracker-Diagnostic'),'accounts-latest');assert.doesNotMatch(await error.text(),/private D1 details/);
+});
+
+test('finances balance is rounded consistently from its exact Portuguese decimal tooltip only in an open own panel',()=>{
+ assert.equal(wholeGold('1.234.567,49'),1234567);assert.equal(wholeGold('1.234.567,50'),1234568);assert.equal(wholeGold('0,00'),0);assert.equal(wholeGold('1 234'),1234);
+ for(const invalid of ['1,23M','1.23','-1,00','123,5','9007199254740991,50'])assert.throws(()=>wholeGold(invalid));
+ const el=(textContent='',hidden=false,children:Record<string,unknown[]>={})=>({textContent,closest:()=>hidden?{}:null,getClientRects:()=>hidden?[]:[1],querySelectorAll:(selector:string)=>children[selector]??[]});
+ const name=el('Atena');
+ const balanceLabel=el('Quantidade de ouro');
+ const balance=el('1,23M',false,{':scope > div.tooltip':[el('1.234.567,75',true)]});
+ const income=el('',false,{'td.sigma':[el('Rendimento de ouro')],'td.nowrap.res':[el('9.999',false,{':scope > div.tooltip':[el('9.999,00')]})]});
+ const row=el('',false,{'td.sigma':[balanceLabel],'td.nowrap.res':[balance]});
+ const panel=el('',false,{'table.table01.border.left tr':[row,income]});
+ let panels:unknown[]=[panel];
+ const doc={querySelectorAll:(selector:string)=>selector==='#GF_toolbar li.avatarName > a.noViewParameters'?[name]:selector==='#finances_c #finances'?panels:[],defaultView:{getComputedStyle:()=>({visibility:'visible'})}} as unknown as Document;
+ assert.equal(goldDetailsVisible(doc),true);assert.equal(readOwnAccount(doc).scores.gold,1234568);
+ panels=[el('',true,{'table.table01.border.left tr':[row,income]})];assert.equal(goldDetailsVisible(doc),false);assert.equal(readOwnAccount(doc).scores.gold,undefined);
+ panels=[panel,panel];assert.equal(readOwnAccount(doc).scores.gold,undefined);
+ panels=[el('',false,{'table.table01.border.left tr':[row,row]})];assert.equal(readOwnAccount(doc).scores.gold,undefined);
+ panels=[el('',false,{'table.table01.border.left tr':[income]})];assert.equal(readOwnAccount(doc).scores.gold,undefined);
+ panels=[el('',false,{'table.table01.border.left tr':[el('',false,{'td.sigma':[balanceLabel],'td.nowrap.res':[el('1,23M',true,{':scope > div.tooltip':[el('1.234.567,75')]})]})]})];assert.equal(readOwnAccount(doc).scores.gold,undefined);
 });
