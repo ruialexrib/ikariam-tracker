@@ -3,9 +3,12 @@ import {Queue,type State} from './queue.ts';
 import {gameHost,gameProfile,type GameProfile} from './game-profile.ts';
 import {ext} from './webext.ts';
 import {attachOpenGameTabs} from './game-tabs.ts';
+import {installGameAction,type DeclarativeContent} from './game-tabs.ts';
 const store={async load(){return (await ext.storage.local.get('state')).state as State??{token:'',entries:[],lastSync:null}},async save(state:State){await ext.storage.local.set({state})}};
 const queue=new Queue(store);
 const FIXTURE_BUILD=false;
+const rules=(ext as typeof ext & {declarativeContent?:DeclarativeContent}).declarativeContent;
+if(!FIXTURE_BUILD&&rules)ext.runtime.onInstalled.addListener(()=>installGameAction(rules));
 let registration:Promise<void>=Promise.resolve();
 async function reconcileGameScripts(attach:boolean){
  if(FIXTURE_BUILD||!ext.scripting||!ext.permissions)return;
