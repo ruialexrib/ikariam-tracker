@@ -28,3 +28,5 @@
 - Extension 0.2.7: inspected a user-provided private finances DOM and verified the own gold balance row. The extension records whole-unit gold (rounding the exact decimal attached to the visible cell, consistent with the game header) when the user opens finances, without hovering or automating any action. Continuous DOM mutations no longer indefinitely postpone reads, and gold is captured once per opening. The fixture uses invented values; live browser validation remains pending. Android and Worker remain compatible at 0.2.6.
 
 - Extension 0.2.8 displays the latest successful receipt per account in Lisbon time. The popup compares API summaries with local receipts and keeps the previous date visible during retries. Live browser verification remains pending.
+
+- Extension 0.2.10 adds a shared popup footer crediting Rui Ribeiro and linking to the project on GitHub. It retains the 0.2.8 toolbar behaviour after the 0.2.9 URL restriction was reverted.

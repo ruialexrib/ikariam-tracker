@@ -2,6 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {CLOUD_API,formatDate} from '../packages/shared/src/index.ts';
+test('popup credits link directly to the project without sending a referrer',()=>{
+ const html=readFileSync(new URL('../apps/extension/popup.html',import.meta.url),'utf8');
+ const footer=html.match(/<\/main>\s*<footer[^>]*>([\s\S]*?)<\/footer>/)?.[1];
+ assert.ok(footer);
+ assert.match(footer,/Desenvolvido por <strong>Rui Ribeiro<\/strong>/);
+ assert.ok(footer.includes('href="https://github.com/ruialexrib/ikariam-tracker"'));
+ assert.match(footer,/target="_blank" rel="noopener noreferrer"/);
+});
 class FakeElement{
  hidden=false;open=false;checked=false;disabled=false;value='';textContent='';className='';classList={toggle(){}};
  dataset:Record<string,string>={};children:FakeElement[]=[];attributes:Record<string,string>={};

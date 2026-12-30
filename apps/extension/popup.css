@@ -1,6 +1,17 @@
 /* Compact tracker popup, scoped to the extension. */
 .tracker-popup { width: 340px; min-width: 300px; max-width: 100%; }
 .tracker-popup main { padding: 12px; }
+.tracker-popup .credits {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 6px 14px; border-top: 1px solid var(--line); background: var(--surface);
+  color: #536176; font-size: 12px;
+}
+.tracker-popup .credits strong { color: var(--navy); }
+.tracker-popup .credits a {
+  display: inline-flex; align-items: center; gap: 4px; padding: 6px 0;
+  color: var(--accent); font-weight: 700; text-decoration: none;
+}
+.tracker-popup .credits a:is(:hover, :focus-visible) { text-decoration: underline; }
 .tracker-popup .topbar { padding: 11px 12px; gap: 8px; }
 .tracker-popup .header-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .tracker-popup .header-title strong { font-size: 15px; letter-spacing: 0; white-space: nowrap; }
