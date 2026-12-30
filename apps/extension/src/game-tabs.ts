@@ -15,27 +15,3 @@ export async function attachOpenGameTabs(origins:Iterable<string>,api:TabReader)
  const results=await Promise.allSettled(ids.map(tabId=>api.execute({target:{tabId},files:['game-content.js']})));
  return results.filter(r=>r.status==='fulfilled').length;
 }
-
-type PageUrl={schemes:string[];hostEquals?:string;hostSuffix?:string};
-export interface DeclarativeContent{
- PageStateMatcher:new(options:{pageUrl:PageUrl})=>unknown;
- ShowAction:new()=>unknown;
- onPageChanged:{
-  removeRules(ids:string[],done:()=>void):void;
-  addRules(rules:{id:string;conditions:unknown[];actions:unknown[]}[]):void;
- };
-}
-
-// Chrome persists declarative rules across service worker restarts.
-export function installGameAction(api:DeclarativeContent){
- const id='ikariam-popup';
- const domain='ikariam.gameforge.com';
- api.onPageChanged.removeRules([id],()=>api.onPageChanged.addRules([{
-  id,
-  conditions:[
-   new api.PageStateMatcher({pageUrl:{schemes:['https'],hostEquals:domain}}),
-   new api.PageStateMatcher({pageUrl:{schemes:['https'],hostSuffix:'.'+domain}})
-  ],
-  actions:[new api.ShowAction()]
- }]));
-}

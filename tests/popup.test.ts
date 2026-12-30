@@ -1,27 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {installGameAction} from '../apps/extension/src/game-tabs.ts';
-test('Chrome limits the popup to HTTPS on the exact Ikariam domain or a subdomain',()=>{
- class Matcher{
-  constructor(public options:{pageUrl:{schemes:string[];hostEquals?:string;hostSuffix?:string}}){}
- }
- let conditions:unknown[]=[];
- installGameAction({PageStateMatcher:Matcher,ShowAction:class {},onPageChanged:{
-  removeRules(ids,done){assert.deepEqual(ids,['ikariam-popup']);done()},
-  addRules(rules){conditions=rules[0].conditions;assert.equal(rules[0].actions.length,1)}
- }});
- const matches=(url:string)=>{
-  const {protocol,hostname}=new URL(url);
-  return conditions.some(m=>{
-   assert.ok(m instanceof Matcher);
-   const f=m.options.pageUrl;
-   return f.schemes.includes(protocol.slice(0,-1))&&(f.hostEquals===hostname||!!f.hostSuffix&&hostname.endsWith(f.hostSuffix));
-  });
- };
- for(const url of ['https://ikariam.gameforge.com','https://s123-pt.ikariam.gameforge.com/'])assert.ok(matches(url));
- for(const url of ['http://s123-pt.ikariam.gameforge.com','https://fakeikariam.gameforge.com','https://ikariam.gameforge.com.example.org','https://example.org/ikariam.gameforge.com'])assert.ok(!matches(url));
-});
 import {CLOUD_API,formatDate} from '../packages/shared/src/index.ts';
 class FakeElement{
  hidden=false;open=false;checked=false;disabled=false;value='';textContent='';className='';classList={toggle(){}};
