@@ -26,3 +26,5 @@
 - Production retest after the GitHub read-only secret was configured: the user reported HTTP 200 on `/accounts` and `/android/update`, with release `android-v0.2.6`. Both server-side issues are resolved. Android download, installation and the new resource display on the device remain to be confirmed.
 
 - Extension 0.2.7: inspected a user-provided private finances DOM and verified the own gold balance row. The extension records whole-unit gold (rounding the exact decimal attached to the visible cell, consistent with the game header) when the user opens finances, without hovering or automating any action. Continuous DOM mutations no longer indefinitely postpone reads, and gold is captured once per opening. The fixture uses invented values; live browser validation remains pending. Android and Worker remain compatible at 0.2.6.
+
+- Extension 0.2.8 displays the latest successful receipt per account in Lisbon time. The popup compares API summaries with local receipts and keeps the previous date visible during retries. Live browser verification remains pending.

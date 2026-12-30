@@ -8,7 +8,7 @@ const status=el<HTMLElement>('status');
 el('extensionVersion').textContent='Versão '+ext.runtime.getManifest().version;
 let accounts:Summary[]=[];let initialized=false;let changingGame=false;
 async function message<T>(type:string,extra:Record<string,unknown>={}):Promise<T>{const r=await ext.runtime.sendMessage({type,...extra}) as {ok:boolean;data:T;error?:string};if(!r.ok)throw Error(r.error);return r.data}
-async function refreshAccounts(){try{const r=await message<{accounts:Summary[]}>('accounts');accounts=r.accounts}catch{/* estado local continua disponível */}}
+async function refreshAccounts(){try{const r=await message<{accounts:Summary[]}>('accounts');accounts=r.accounts;if(lastState)renderOverview(lastState)}catch{/* estado local continua disponível */}}
 type PopupState=Omit<State,'token'>&{configured:boolean;fixtureBuild:boolean;gameProfiles:GameProfile[];gameEnabled:boolean;gameStatus:string};
 let settingsOpen=false;let profileSignature='';let lastState:PopupState|undefined;
 function showSettings(show:boolean,focus?:'config'|'profiles'|'advanced'){
@@ -36,7 +36,17 @@ function renderOverview(s:PopupState){
   const remote=accounts.find(a=>sameAccount(a,p.account));
   const failed=entries.some(e=>e.status==='error'),waiting=entries.some(e=>e.status==='pending'),synced=entries.some(e=>e.status==='synced')||!!remote?.last_sync;
   const row=document.createElement('li');
-  row.append(accountInfo(p.account.display_name,p.host.split('.')[0]),pill(failed?'Erro':waiting?'Pendente':synced?'Sincronizado':'À espera',failed?'error':waiting?'pending':synced?'synced':'none'));list.append(row);
+  const info=accountInfo(p.account.display_name,p.host.split('.')[0]);
+  let latest=Date.parse(remote?.last_sync??'');
+  for(const entry of entries){
+   if(entry.status!=='synced'||!entry.receivedAt)continue;
+   const received=Date.parse(entry.receivedAt);
+   if(Number.isFinite(received)&&(!Number.isFinite(latest)||received>latest))latest=received;
+  }
+  const date=document.createElement('small');
+  date.textContent=Number.isFinite(latest)?'Última sincronização: '+formatDate(new Date(latest).toISOString()):'Sem sincronização registada';
+  info.append(date);
+  row.append(info,pill(failed?'Erro':waiting?'Pendente':synced?'Sincronizado':'À espera',failed?'error':waiting?'pending':synced?'synced':'none'));list.append(row);
  }
 }
 function renderProfiles(s:PopupState){
